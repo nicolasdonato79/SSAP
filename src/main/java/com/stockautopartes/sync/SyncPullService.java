@@ -154,21 +154,21 @@ public class SyncPullService {
                 SELECT s.uuid, s.version, s.codigo, s.descripcion, s.cantidad, s.precio_usd, s.precio_oferta,
                        s.precio_contraoferta, s.estado, s.creada_en, s.actualizada_en,
                        (s.vendedor_id = :u) AS soy_vendedor,
-                       o.nombre AS o_nombre, o.ciudad AS o_ciudad, o.estado AS o_estado, o.telefono AS o_telefono
+                       o.nombre AS o_nombre, o.ciudad AS o_ciudad, o.estado AS o_estado
                 FROM solicitud s
                 JOIN usuario o ON o.id = CASE WHEN s.vendedor_id = :u THEN s.comprador_id ELSE s.vendedor_id END
                 WHERE (s.comprador_id = :u OR s.vendedor_id = :u) AND s.uuid IN (:uuids)
                 """, new MapSqlParameterSource("u", usuarioId).addValue("uuids", uuids), (rs, i) -> {
             String estado = rs.getString("estado");
-            boolean aceptado = EstadoSolicitud.ACEPTADA.name().equals(estado);
             return new PedidoDto(rs.getObject("uuid", UUID.class), rs.getLong("version"),
                     rs.getBoolean("soy_vendedor") ? "VENDEDOR" : "COMPRADOR",
                     rs.getString("codigo"), rs.getString("descripcion"), rs.getInt("cantidad"),
                     rs.getBigDecimal("precio_usd"), rs.getBigDecimal("precio_oferta"),
                     rs.getBigDecimal("precio_contraoferta"), estado,
                     instante(rs, "creada_en"), instante(rs, "actualizada_en"),
+                    // Sin teléfono: una vez aceptado, todo se habla en el chat del pedido (issue #10)
                     new ContraparteDto(rs.getString("o_nombre"), rs.getString("o_ciudad"), rs.getString("o_estado"),
-                            aceptado ? rs.getString("o_telefono") : null));
+                            null));
         });
     }
 

@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <th:block th:replace="~{fragmentos/nav :: head}"></th:block>
+    <title>Chat del pedido — Stock Multimarca</title>
+</head>
+<body>
+<header th:replace="~{fragmentos/nav :: nav('pedidos')}"></header>
+
+<main class="wrap contenido chat-pagina">
+    <p><a href="/pedidos">‹ Volver a pedidos</a></p>
+
+    <!-- Resumen del trato -->
+    <section class="panel chat-trato">
+        <div>
+            <h1 th:text="${s.descripcion ?: s.codigo}"></h1>
+            <p class="meta">Código <span class="codigo" th:text="${s.codigo}"></span> ·
+                <span th:text="${s.cantidad == 1 ? '1 unidad' : s.cantidad + ' unidades'}"></span></p>
+            <p class="vendedor" th:if="${soyVendedor}">
+                Comprador: <strong th:text="${s.comprador.nombre}"></strong>,
+                <span th:text="${s.comprador.ciudad + ', ' + s.comprador.estado}"></span></p>
+            <p class="vendedor" th:unless="${soyVendedor}">
+                Vendedor: <strong th:text="${s.vendedor.nombre}"></strong>,
+                <span th:text="${s.vendedor.ciudad + ', ' + s.vendedor.estado}"></span></p>
+        </div>
+        <div class="precio-col">
+            <th:block th:if="${s.totalUsd != null}">
+                <div class="precio"><small>USD</small><span
+                        th:text="${#numbers.formatDecimal(s.totalUsd, 1, 'POINT', 2, 'COMMA')}"></span></div>
+                <div class="disponibles">total acordado</div>
+            </th:block>
+            <div class="precio precio-consultar" th:if="${s.totalUsd == null}">Precio a acordar</div>
+        </div>
+    </section>
+
+    <section class="panel chat" id="chat">
+        <p class="chat-aviso">Coordinen acá el pago y el envío. Todo lo que se escribe y los comprobantes quedan
+            guardados como registro del trato y no se pueden borrar.</p>
+
+        <div id="mensajes" class="chat-mensajes" aria-live="polite">
+            <th:block th:each="m : ${mensajes}">
+                <div th:replace="~{fragmentos/chat :: mensaje}"></div>
+            </th:block>
+        </div>
+
+        <!-- Pide lo nuevo cada 5 segundos -->
+        <div th:replace="~{fragmentos/chat :: sondeo}"></div>
+
+        <form class="chat-escribir" th:action="@{/chat/{u}/mensajes(u=${s.uuid})}" method="post"
+              th:attr="hx-post=@{/chat/{u}/mensajes(u=${s.uuid})}"
+              hx-target="#sondeo" hx-swap="outerHTML" hx-include="#ultimoId" hx-sync="#chat:queue all"
+              hx-on::after-request="if (event.detail.successful) this.reset()">
+            <label for="texto" class="sr">Mensaje</label>
+            <textarea id="texto" name="texto" rows="2" required th:attr="maxlength=${maxTexto}"
+                      placeholder="Escribí un mensaje (Enter envía, Shift+Enter baja de línea)"
+                      hx-on:keydown="if (event.key === 'Enter' &amp;&amp; !event.shiftKey) { event.preventDefault(); this.form.requestSubmit(); }"></textarea>
+            <button type="submit">Enviar</button>
+        </form>
+
+        <details class="chat-adjuntar">
+            <summary>Adjuntar comprobante o archivo</summary>
+            <form th:action="@{/chat/{u}/adjuntos(u=${s.uuid})}" method="post" enctype="multipart/form-data"
+                  th:attr="hx-post=@{/chat/{u}/adjuntos(u=${s.uuid})}" hx-encoding="multipart/form-data"
+                  hx-target="#sondeo" hx-swap="outerHTML" hx-include="#ultimoId" hx-sync="#chat:queue all"
+                  hx-on::after-request="if (event.detail.successful) this.reset()">
+                <div class="chat-adjuntar-campos">
+                    <label>Qué es
+                        <select name="categoria" required>
+                            <option th:each="c : ${categorias}" th:value="${c.name()}" th:text="${c.titulo}"></option>
+                        </select>
+                    </label>
+                    <label>Archivo (imagen o PDF, hasta 10 MB)
+                        <input type="file" name="archivo" required
+                               accept="image/jpeg,image/png,image/webp,application/pdf">
+                    </label>
+                    <label class="ancho-2">Nota (opcional)
+                        <input name="nota" th:attr="maxlength=${maxTexto}" placeholder="Ej: transferencia del 50%, guía MRW 123456">
+                    </label>
+                </div>
+                <button type="submit">Subir</button>
+            </form>
+        </details>
+    </section>
+</main>
+
+<footer th:replace="~{fragmentos/nav :: pie}"></footer>
+
+<script>
+    // Bajar al último mensaje: al abrir y cada vez que llegan nuevos (si ya estaba abajo).
+    (function () {
+        const caja = document.getElementById('mensajes');
+        const abajo = () => { caja.scrollTop = caja.scrollHeight; };
+        abajo();
+        let pegado = true;
+        caja.addEventListener('scroll', () => { pegado = caja.scrollHeight - caja.scrollTop - caja.clientHeight < 80; });
+        document.body.addEventListener('htmx:oobAfterSwap', (e) => {
+            if (e.detail.target !== caja) return;
+            // Si el sondeo y un envío trajeron el mismo mensaje, queda uno solo
+            const vistos = new Set();
+            caja.querySelectorAll('.msj[id]').forEach(m => { if (vistos.has(m.id)) m.remove(); else vistos.add(m.id); });
+            if (pegado) abajo();
+        });
+        caja.querySelectorAll('img').forEach(img => img.addEventListener('load', () => { if (pegado) abajo(); }));
+    })();
+</script>
+</body>
+</html>

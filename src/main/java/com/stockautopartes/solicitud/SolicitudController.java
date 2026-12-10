@@ -18,11 +18,14 @@ public class SolicitudController {
     private final SolicitudService servicio;
     private final SolicitudRepository solicitudes;
     private final UsuarioActual usuarioActual;
+    private final com.stockautopartes.chat.ChatService chat;
 
-    public SolicitudController(SolicitudService servicio, SolicitudRepository solicitudes, UsuarioActual usuarioActual) {
+    public SolicitudController(SolicitudService servicio, SolicitudRepository solicitudes, UsuarioActual usuarioActual,
+                               com.stockautopartes.chat.ChatService chat) {
         this.servicio = servicio;
         this.solicitudes = solicitudes;
         this.usuarioActual = usuarioActual;
+        this.chat = chat;
     }
 
     /** Pedidos que me hicieron (como vendedor) y que hice (como comprador). */
@@ -40,6 +43,7 @@ public class SolicitudController {
         model.addAttribute("enviados", pagEnviados.getContent());
         model.addAttribute("pagRecibidos", pagRecibidos);
         model.addAttribute("pagEnviados", pagEnviados);
+        model.addAttribute("sinLeer", chat.sinLeerPorPedido(yo)); // mensajes del chat sin leer, por pedido
         return "pedidos";
     }
 
