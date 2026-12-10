@@ -7,7 +7,7 @@ import { leerExcel } from './excel.js';
 import { crearDetector } from './marca.js';
 import { buscar } from './busqueda.js';
 import { api, ErrorApi, SinConexion } from './api.js';
-import { hace, mostrarPrecio, mostrarCantidad, precioEnTexto, paraBuscar, linkWhatsapp } from './texto.js';
+import { hace, mostrarPrecio, mostrarCantidad, precioEnTexto, paraBuscar } from './texto.js';
 
 // ---------- Catálogos y detector de marca ----------
 
@@ -294,7 +294,8 @@ function Pedido({ p, bloqueado, alCambiar }) {
     <div class="chico">Publicado: ${mostrarPrecio(p.precio_usd, !!p.precio_oculto)}
       ${p.precio_oferta != null ? html` · Oferta: <b>${mostrarPrecio(p.precio_oferta)}</b>${total(p.precio_oferta)}` : null}
       ${p.precio_contraoferta != null ? html` · Contraoferta: <b>${mostrarPrecio(p.precio_contraoferta)}</b>${total(p.precio_contraoferta)}` : null}</div>
-    ${p.estado === 'ACEPTADA' && contra.telefono ? html`<a class="btn btn-wa" href=${linkWhatsapp(contra.telefono)} target="_blank" rel="noopener">Escribirle por WhatsApp</a>` : null}
+    ${p.estado === 'ACEPTADA' ? html`<a class="btn btn-primario" href=${'/chat/' + p.uuid}>Abrir chat</a>
+      <span class="chico"> Pago, envío y comprobantes van por el chat (necesita conexión).</span>` : null}
     ${acciones.length ? html`<div class="acciones">
       ${acciones.includes('PEDIDO_OFERTAR') || acciones.includes('PEDIDO_CONTRAOFERTAR') ? html`
         <input class="precio-input" inputmode="decimal" placeholder="Precio c/u (USD)" value=${precio} onInput=${x => setPrecio(x.target.value)} />` : null}

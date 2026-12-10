@@ -56,6 +56,10 @@ services:
       SERVER_FORWARD_HEADERS_STRATEGY: framework
       SERVER_SERVLET_SESSION_COOKIE_SECURE: "true"
       TZ: America/Caracas
+      # Comprobantes del chat de pedidos (issue #10)
+      CHAT_ADJUNTOS: /data/adjuntos
+    volumes:
+      - adjuntos:/data/adjuntos
     ports:
       - "127.0.0.1:8081:8080"   # para probar desde esta PC: http://localhost:8081
 
@@ -78,3 +82,4 @@ services:
 
 volumes:
   pgdata:   # volumen ssap-server_pgdata
+  adjuntos: # volumen ssap-server_adjuntos: comprobantes del chat (hacer backup junto con la base)

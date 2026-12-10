@@ -13,7 +13,8 @@ import java.util.UUID;
  * el vendedor confirma stock y ofrece precio; el comprador acepta o contraoferta;
  * ante una contraoferta el vendedor acepta o rechaza.
  * Copia código, descripción y precio publicado porque el stock se reemplaza en cada carga.
- * Los teléfonos de cada uno se muestran recién cuando el pedido queda ACEPTADO.
+ * Cuando queda ACEPTADO se abre el chat del pedido (issue #10): pago, envío y comprobantes van por ahí,
+ * sin pasar teléfonos, para que quede registro de todo.
  */
 @Entity
 @Table(name = "solicitud")

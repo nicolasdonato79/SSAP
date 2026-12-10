@@ -18,6 +18,8 @@ public interface SolicitudRepository extends JpaRepository<Solicitud, Long> {
 
     List<Solicitud> findTop100ByVendedor_IdOrderByCreadaEnDesc(Long vendedorId);
 
+    java.util.Optional<Solicitud> findByUuid(java.util.UUID uuid);
+
     boolean existsByComprador_IdAndVendedor_IdAndCodigoAndEstadoIn(Long compradorId, Long vendedorId,
                                                                    String codigo, Collection<EstadoSolicitud> estados);
 

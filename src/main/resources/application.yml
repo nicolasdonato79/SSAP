@@ -37,6 +37,9 @@ spring:
       max-request-size: 20MB
 
 app:
+  chat:
+    # Comprobantes y archivos del chat de pedidos (issue #10). En Docker: volumen "adjuntos".
+    carpeta-adjuntos: ${CHAT_ADJUNTOS:./data/adjuntos}
   # Versión del programa: la toma del <version> del pom.xml al compilar (se muestra en el encabezado).
   version: "@project.version@"
   # Dirección pública de la app, para los links que van por email.

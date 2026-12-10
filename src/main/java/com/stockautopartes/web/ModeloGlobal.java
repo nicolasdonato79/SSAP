@@ -17,14 +17,17 @@ public class ModeloGlobal {
 
     private final UsuarioActual usuarioActual;
     private final SolicitudRepository solicitudes;
+    private final com.stockautopartes.chat.ChatService chat;
 
     private final boolean registroAbierto;
     private final String version;
 
     public ModeloGlobal(UsuarioActual usuarioActual, SolicitudRepository solicitudes,
                         @org.springframework.beans.factory.annotation.Value("${app.registro.habilitado}") boolean registroAbierto,
-                        @org.springframework.beans.factory.annotation.Value("${app.version:}") String version) {
+                        @org.springframework.beans.factory.annotation.Value("${app.version:}") String version,
+                        com.stockautopartes.chat.ChatService chat) {
         this.usuarioActual = usuarioActual;
+        this.chat = chat;
         this.solicitudes = solicitudes;
         this.registroAbierto = registroAbierto;
         // Si se corre sin pasar por Maven queda "@project.version@" sin reemplazar: en ese caso no se muestra.
@@ -43,6 +46,7 @@ public class ModeloGlobal {
         model.addAttribute("pedidosPendientes", yo
                 .map(u -> solicitudes.countParaResponder(u.getId()))
                 .orElse(0L));
+        model.addAttribute("mensajesSinLeer", yo.map(chat::sinLeer).orElse(0L));
         model.addAttribute("estados", Estados.TODOS);
         model.addAttribute("registroAbierto", registroAbierto);
         model.addAttribute("versionApp", version);

@@ -9,7 +9,8 @@ RUN mvn -q -B -DskipTests package && cp target/*.jar /app.jar
 # --- Etapa 2: imagen liviana para correr ---
 FROM eclipse-temurin:21-jre
 WORKDIR /app
-RUN useradd -r -u 1001 app
+RUN useradd -r -u 1001 app \
+ && mkdir -p /data/adjuntos && chown app /data/adjuntos
 COPY --from=build /app.jar /app/app.jar
 USER app
 EXPOSE 8080

@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<body>
+
+<!-- Un mensaje (variables m, s, usuarioId). -->
+<div th:fragment="mensaje" class="msj" th:id="${'msj-' + m.id}"
+     th:classappend="${m.sistema} ? 'msj-sistema' : (${m.autorId == usuarioId} ? 'msj-mio' : 'msj-otro')">
+    <th:block th:if="${m.sistema}">
+        <p class="msj-texto" th:text="${m.texto}"></p>
+        <span class="msj-pie" th:text="${@fechas.formatear(m.creadoEn)}"></span>
+    </th:block>
+    <th:block th:unless="${m.sistema}">
+        <span class="msj-autor" th:text="${m.autorId == usuarioId} ? 'Vos' : ${m.autor.nombre}"></span>
+        <th:block th:if="${m.adjunto}" th:with="url=@{/chat/{u}/adjuntos/{id}(u=${s.uuid},id=${m.id})}">
+            <span class="msj-categoria" th:classappend="${'cat-' + m.categoria.name()}" th:text="${m.categoria.titulo}"></span>
+            <a th:if="${m.imagen}" th:href="${url}" target="_blank" rel="noopener" class="msj-imagen">
+                <img th:src="${url}" th:alt="${m.adjuntoNombre}" loading="lazy">
+            </a>
+            <a th:unless="${m.imagen}" th:href="${url}" target="_blank" rel="noopener" class="msj-archivo">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>
+                </svg>
+                <span><span th:text="${m.adjuntoNombre}"></span><br>
+                    <small th:text="${'PDF · ' + m.tamanioTexto}"></small></span>
+            </a>
+        </th:block>
+        <p class="msj-texto" th:if="${m.texto}" th:text="${m.texto}"></p>
+        <span class="msj-pie" th:text="${@fechas.formatear(m.creadoEn)}"
+              th:title="${m.adjunto} ? ${'Huella SHA-256 del archivo: ' + m.adjuntoSha256} : null"></span>
+    </th:block>
+</div>
+
+<!-- Pide los mensajes nuevos cada 5 segundos (variables s, ultimoId, error). -->
+<div th:fragment="sondeo" id="sondeo"
+     th:attr="hx-get=@{/chat/{u}/mensajes(u=${s.uuid})}"
+     hx-trigger="every 5s" hx-include="#ultimoId" hx-swap="outerHTML" hx-sync="#chat:drop">
+    <input type="hidden" id="ultimoId" name="despuesDe" th:value="${ultimoId}">
+    <p class="msg msg-error" th:if="${error}" th:text="${error}"></p>
+</div>
+
+<!-- Respuesta a cada pedido de lo nuevo: los mensajes se agregan al final y el sondeo se renueva. -->
+<th:block th:fragment="nuevos">
+    <div id="mensajes" hx-swap-oob="beforeend" th:unless="${#lists.isEmpty(mensajes)}">
+        <th:block th:each="m : ${mensajes}">
+            <div th:replace="~{fragmentos/chat :: mensaje}"></div>
+        </th:block>
+    </div>
+    <div th:replace="~{fragmentos/chat :: sondeo}"></div>
+</th:block>
+
+</body>
+</html>

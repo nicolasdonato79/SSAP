@@ -111,14 +111,13 @@
             </form>
         </div>
 
-        <!-- Trato cerrado: recién ahí se ven los contactos -->
-        <div class="acciones" th:if="${s.aceptada and !esVendedor}">
-            <a class="btn btn-wa" th:href="${s.vendedor.linkWhatsapp}" target="_blank" rel="noopener">Escribirle por WhatsApp</a>
-            <span class="chico" th:if="${s.vendedor.horarioResumen != ''}"
-                  th:text="${'Atiende ' + s.vendedor.horarioResumen}"></span>
-        </div>
-        <div class="acciones" th:if="${s.aceptada and esVendedor}">
-            <a class="btn btn-wa" th:href="${s.comprador.linkWhatsapp}" target="_blank" rel="noopener">Escribirle por WhatsApp</a>
+        <!-- Trato cerrado: pago, envío y comprobantes se coordinan en el chat (issue #10) -->
+        <div class="acciones" th:if="${s.aceptada}"
+             th:with="nuevos=${sinLeer != null ? sinLeer.get(s.id) : null}">
+            <a class="btn btn-primario" th:href="@{/chat/{u}(u=${s.uuid})}">Abrir chat<span
+                    th:if="${nuevos != null and nuevos > 0}" class="badge" th:text="${nuevos}"
+                    th:title="${nuevos + ' mensajes sin leer'}"></span></a>
+            <span class="chico">Pago, envío y comprobantes, todo por el chat.</span>
         </div>
     </div>
 
