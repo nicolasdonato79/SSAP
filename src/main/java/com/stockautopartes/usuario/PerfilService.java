@@ -22,15 +22,21 @@ public class PerfilService {
     private static final String PATRON_EMAIL = "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$";
     public static final int MIN_PASSWORD = 6;
 
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+
     private final UsuarioRepository usuarios;
     private final MarcaRepository marcas;
+    private final com.stockautopartes.inventario.AsignadorMarca asignadorMarca;
     private final PasswordEncoder encoder;
     private final CiudadRepository ciudades;
 
     public PerfilService(UsuarioRepository usuarios, MarcaRepository marcas, PasswordEncoder encoder,
-                         CiudadRepository ciudades) {
+                         CiudadRepository ciudades, com.stockautopartes.inventario.AsignadorMarca asignadorMarca,
+                         org.springframework.jdbc.core.JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
         this.usuarios = usuarios;
         this.marcas = marcas;
+        this.asignadorMarca = asignadorMarca;
         this.encoder = encoder;
         this.ciudades = ciudades;
     }
@@ -66,7 +72,6 @@ public class PerfilService {
         String nombre = f.getNombre().trim();
         boolean ciudadOtra = CiudadController.OTRA.equals(f.getCiudad());
         String ciudad = (ciudadOtra ? f.getCiudadOtra() : f.getCiudad()).trim();
-        String email = f.getEmail().trim();
         String estado = f.getEstado().isBlank() ? null : f.getEstado();
         boolean sinTelefono = f.getTelefono().isBlank();
         if (nombre.length() < 2 || nombre.length() > 150) errores.add("Poné un nombre.");
@@ -83,6 +88,11 @@ public class PerfilService {
             }
         }
 
+        // El propio usuario no puede cambiar un teléfono o email ya verificado (el admin sí; al cambiar, deja de estar verificado)
+        if (exigirContacto && u.isTelefonoVerificado()) f.setTelefono(u.getTelefono());
+        if (exigirContacto && u.isEmailVerificado()) f.setEmail(u.getEmail());
+
+        String email = f.getEmail().trim();
         Optional<String> telefono = TelefonoNormalizer.normalizar(f.getTelefono());
         if (sinTelefono && !exigirContacto) {
             // el admin puede dejarlo vacío
@@ -121,8 +131,22 @@ public class PerfilService {
         }
         u.actualizarPerfil(nombre, telefono.orElse(null), email.isEmpty() ? null : email.toLowerCase(),
                 estado, ciudad.isEmpty() ? null : ciudad);
+        java.util.Set<Integer> antes = new java.util.HashSet<>(u.getMarcasOrdenadas().stream().map(m -> m.getId()).toList());
         u.reemplazarMarcas(f.getMarcas().isEmpty() ? List.of() : marcas.findByIdInAndActivaTrue(f.getMarcas()));
+        java.util.Set<Integer> despues = new java.util.HashSet<>(u.getMarcasOrdenadas().stream().map(m -> m.getId()).toList());
+        if (!antes.equals(despues)) {
+            // Cambió lo que trabaja: la marca de sus repuestos sin modelo puede cambiar
+            asignadorMarca.recalcular(u.getId(), despues, false);
+        }
         u.reemplazarHorarios(horarios);
+        if (u.isMostrarPrecios() != f.isMostrarPrecios()) {
+            u.setMostrarPrecios(f.isMostrarPrecios());
+            // Los equipos sin conexión tienen que volver a bajar sus repuestos y pedidos (con o sin precio)
+            jdbc.execute("SET LOCAL ssap.forzar_sync = 'on'");
+            jdbc.update("UPDATE item_stock SET cargado_en = cargado_en WHERE usuario_id = ?", u.getId());
+            jdbc.update("UPDATE solicitud SET estado = estado WHERE vendedor_id = ?", u.getId());
+            jdbc.execute("SET LOCAL ssap.forzar_sync = 'off'");
+        }
         return errores;
     }
 

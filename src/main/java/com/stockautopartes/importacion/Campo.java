@@ -12,7 +12,7 @@ import java.util.Optional;
 public enum Campo {
 
     CODIGO(true, List.of("codigo", "cod", "codigoproducto", "codproducto", "codigooem", "oem", "referencia", "ref",
-            "sku", "parte", "nroparte", "nparte", "ndeparte", "numeroparte", "numerodeparte", "partnumber", "pn",
+            "sku", "parte", "nroparte", "nrodeparte", "nparte", "ndeparte", "numeroparte", "numerodeparte", "partnumber", "pn",
             "recambio", "pieza"),
             List.of("codigo", "cod", "numerodere", "numerore", "nrodere", "nrore", "nderecambio", "nrecambio",
                     "numerodepieza", "numeropieza", "nrodepieza", "nropieza", "ndepieza", "npieza")),
@@ -46,6 +46,16 @@ public enum Campo {
 
     public boolean obligatorio() {
         return obligatorio;
+    }
+
+    /** Encabezados que se reconocen tal cual (ya normalizados). Los usa también la app sin conexión. */
+    public List<String> nombres() {
+        return nombres;
+    }
+
+    /** Encabezados que se reconocen por cómo empiezan (ya normalizados). */
+    public List<String> prefijos() {
+        return prefijos;
     }
 
     /** Nombre para mostrar en los mensajes de error. */

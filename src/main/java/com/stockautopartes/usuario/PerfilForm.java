@@ -19,6 +19,7 @@ public class PerfilForm {
     private String ciudad = "";
     private String ciudadOtra = "";
     private List<Integer> marcas = new ArrayList<>();
+    private boolean mostrarPrecios;
     private List<Dia> dias = new ArrayList<>();
 
     public PerfilForm() {
@@ -34,6 +35,7 @@ public class PerfilForm {
         f.email = valor(u.getEmail());
         f.estado = valor(u.getEstado());
         f.ciudad = valor(u.getCiudad());
+        f.mostrarPrecios = u.isMostrarPrecios();
         u.getMarcas().stream().map(Marca::getId).forEach(f.marcas::add);
         for (Horario h : u.getHorarios()) {
             Dia d = f.dias.get(h.getDia() - 1);
@@ -72,6 +74,8 @@ public class PerfilForm {
         public void setHasta(String hasta) { this.hasta = hasta; }
     }
 
+    public boolean isMostrarPrecios() { return mostrarPrecios; }
+    public void setMostrarPrecios(boolean mostrarPrecios) { this.mostrarPrecios = mostrarPrecios; }
     public String getNombre() { return nombre; }
     public void setNombre(String nombre) { this.nombre = nombre; }
     public String getTelefono() { return telefono; }

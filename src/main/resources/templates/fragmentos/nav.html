@@ -31,17 +31,31 @@
             <svg th:replace="~{fragmentos/nav :: logo}"></svg>
             STOCK <span>multimarca</span>
         </a>
+        <small th:if="${versionApp}" class="version-app" th:text="${versionApp}" title="Versión del programa">V.1.0.0</small>
         <ul class="menu">
             <li><a href="/" th:attr="aria-current=${activo == 'buscar'} ? 'page' : null">Buscar</a></li>
             <li><a href="/mi-stock" th:attr="aria-current=${activo == 'stock'} ? 'page' : null">Mi stock</a></li>
             <li><a href="/pedidos" th:attr="aria-current=${activo == 'pedidos'} ? 'page' : null">Pedidos<span
                     th:if="${pedidosPendientes > 0}" class="badge" th:text="${pedidosPendientes}"
                     th:title="${pedidosPendientes + ' pedidos esperando tu respuesta'}"></span></a></li>
+            <li><a href="/app/" title="La app que funciona aunque se corte internet">App sin conexión</a></li>
             <li th:if="${esAdmin}"><a href="/admin/usuarios"
                     th:attr="aria-current=${activo == 'usuarios'} ? 'page' : null">Usuarios</a></li>
         </ul>
         <div class="top-acciones">
+            <a th:if="${!logueado and registroAbierto}" class="btn btn-secundario btn-chico" href="/registro">Crear cuenta</a>
             <a th:unless="${logueado}" class="btn btn-primario btn-chico" href="/login">Entrar</a>
+            <span th:if="${logueado}" class="usuario-actual"
+                  th:title="${yoNombre != null and yoNombre != yoUsername} ? ${yoNombre + ' (' + yoUsername + ')'} : ${yoUsername}">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="8" r="4"/>
+                    <path d="M4 21a8 8 0 0 1 16 0"/>
+                </svg>
+                <span class="sr-solo">Usuario:</span>
+                <strong th:text="${yoUsername}">usuario</strong>
+                <span th:if="${esAdmin}" class="etiqueta-admin">admin</span>
+            </span>
             <a th:if="${logueado}" class="engranaje" href="/configuracion" title="Configuración" aria-label="Configuración"
                th:attr="aria-current=${activo == 'config'} ? 'page' : null">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -60,7 +74,7 @@
 <footer th:fragment="pie" class="pie">
     <div class="wrap">
         <span>Stock Multimarca — repuestos entre vendedores de toda Venezuela</span>
-        <span>Hecho por <a href="https://gochosoftware.com" target="_blank" rel="noopener">Gocho Software</a></span>
+        <span><th:block th:if="${versionApp}" th:text="${versionApp + ' · '}"></th:block>Hecho por <a href="https://gochosoftware.com" target="_blank" rel="noopener">Gocho Software</a></span>
     </div>
 </footer>
 

@@ -11,6 +11,8 @@
 -->
 <article th:fragment="fila" class="pedido"
          th:with="esVendedor=${rol == 'vendedor'},
+                  oculto=${rol != 'vendedor' and !s.vendedor.mostrarPrecios},
+                  totalOculto=${rol != 'vendedor' and !s.vendedor.mostrarPrecios and s.precioOferta == null and s.precioContraoferta == null},
                   miTurno=${(esVendedor and (s.pendiente or s.contraoferta)) or (!esVendedor and s.ofertada)},
                   url=@{/solicitudes/{id}(id=${s.id})}">
     <div>
@@ -41,9 +43,10 @@
         <!-- Historia del precio -->
         <ul class="negociacion">
             <li>Precio publicado:
-                <strong th:if="${s.precioUsd != null}"
+                <strong th:if="${oculto}">USD ***</strong>
+                <strong th:if="${!oculto and s.precioUsd != null}"
                         th:text="${'USD ' + #numbers.formatDecimal(s.precioUsd, 1, 'POINT', 2, 'COMMA')}"></strong>
-                <strong th:if="${s.precioUsd == null}">a consultar</strong></li>
+                <strong th:if="${!oculto and s.precioUsd == null}">a consultar</strong></li>
             <li th:if="${s.precioOferta != null}">
                 <th:block th:text="${esVendedor} ? 'Tu precio:' : 'Precio del vendedor:'"></th:block>
                 <strong th:text="${'USD ' + #numbers.formatDecimal(s.precioOferta, 1, 'POINT', 2, 'COMMA')}"></strong></li>
@@ -120,12 +123,13 @@
     </div>
 
     <div class="precio-col">
-        <th:block th:if="${s.totalUsd != null}">
+        <div class="precio precio-oculto" th:if="${totalOculto}"><small>USD</small><span>***</span></div>
+        <th:block th:if="${!totalOculto and s.totalUsd != null}">
             <div class="precio"><small>USD</small><span
                     th:text="${#numbers.formatDecimal(s.totalUsd, 1, 'POINT', 2, 'COMMA')}"></span></div>
             <div class="disponibles" th:text="${s.aceptada} ? 'total acordado' : 'total'"></div>
         </th:block>
-        <div class="precio precio-consultar" th:if="${s.totalUsd == null}">Precio a consultar</div>
+        <div class="precio precio-consultar" th:if="${!totalOculto and s.totalUsd == null}">Precio a consultar</div>
     </div>
 </article>
 
