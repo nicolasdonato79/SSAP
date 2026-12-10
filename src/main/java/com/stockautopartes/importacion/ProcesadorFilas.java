@@ -23,6 +23,7 @@ public class ProcesadorFilas {
 
     private final List<FilaStock> ok = new ArrayList<>();
     private final List<String> errores = new ArrayList<>();
+    private final java.util.Set<String> codigosConError = new java.util.HashSet<>();
     private Map<Campo, Integer> columnas;
     private String errorFatal;
     private int filasNoVaciasVistas;
@@ -50,7 +51,7 @@ public class ProcesadorFilas {
             return new ResultadoLectura(List.of(), List.of(
                     "No encontré la fila de títulos. Tiene que tener al menos las columnas de código y cantidad."));
         }
-        return new ResultadoLectura(ok, errores);
+        return new ResultadoLectura(ok, errores, codigosConError);
     }
 
     private void intentarEncabezado(Map<Integer, String> celdas) {
@@ -84,6 +85,7 @@ public class ProcesadorFilas {
         if (!esConsultar(cantTexto)) {
             Optional<Integer> leida = NumeroParser.parsearCantidad(cantTexto);
             if (leida.isEmpty()) {
+                codigosConError.add(com.stockautopartes.inventario.CodigoNormalizer.normalizar(codigo));
                 errores.add("Fila " + filaExcel + " (" + codigo + "): cantidad inválida" + mostrar(cantTexto)
                         + ". Poné un número o \"consultar\".");
                 return;
@@ -95,6 +97,7 @@ public class ProcesadorFilas {
         if (precioTexto != null && !esConsultar(precioTexto)) {
             Optional<BigDecimal> leido = NumeroParser.parsear(precioTexto);
             if (leido.isEmpty() || leido.get().signum() < 0) {
+                codigosConError.add(com.stockautopartes.inventario.CodigoNormalizer.normalizar(codigo));
                 errores.add("Fila " + filaExcel + " (" + codigo + "): precio inválido" + mostrar(precioTexto)
                         + ". Poné un número, o dejalo vacío si es a consultar.");
                 return;

@@ -182,7 +182,8 @@ La app se va a poder instalar como PWA y trabajar sin internet; cuando vuelve la
 
 `src/main/resources/static/app/`: se instala desde el navegador (Chrome → "Instalar app") en el celular o la PC.
 Base local SQLite (WASM) guardada en el navegador; funciona sin conexión: Mi stock (editar, cargar Excel .xlsx),
-Pedidos (responder) y Buscar en el stock de los otros vendedores. Pedir y lo demás (perfil, admin) necesitan conexión.
+Pedidos (hacer y responder) y Buscar en el stock de los otros vendedores. Un pedido hecho sin conexión se manda
+cuando vuelve: recién ahí el servidor confirma que el vendedor todavía tenga el repuesto y la cantidad. Perfil y admin, en la web.
 
 - No hay paso de compilación: son módulos JS que sirve Spring tal cual (Preact + htm, ver `vendor/LEEME.txt`).
 - **Al cambiar cualquier archivo de `/app`, subir `VERSION` en `app/sw.js`**: así los equipos instalados bajan la versión nueva.

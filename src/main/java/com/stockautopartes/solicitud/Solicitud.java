@@ -73,6 +73,12 @@ public class Solicitud {
     }
 
     public Solicitud(Usuario comprador, ItemStock item, int cantidad) {
+        this(comprador, item, cantidad, UUID.randomUUID());
+    }
+
+    /** Con el uuid que le dio el equipo (pedido hecho sin conexión, issue #9). */
+    public Solicitud(Usuario comprador, ItemStock item, int cantidad, UUID uuid) {
+        this.uuid = uuid;
         this.comprador = comprador;
         this.vendedor = item.getVendedor();
         this.codigo = item.getCodigoOriginal();

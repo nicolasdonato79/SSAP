@@ -215,6 +215,7 @@ public class SyncPushService {
             case ITEM_GUARDAR -> itemGuardar(sesion, op, datos, hechaEn);
             case ITEM_BORRAR -> itemBorrar(sesion, op, hechaEn);
             case STOCK_REEMPLAZAR -> stockReemplazar(sesion, datos, hechaEn);
+            case PEDIDO_CREAR -> pedidoCrear(sesion, op, datos);
             default -> pedido(sesion, tipo, op, datos);
         };
     }
@@ -335,22 +336,26 @@ public class SyncPushService {
         List<FilaStock> ok = lectura.filasOk();
         if (ok.isEmpty()) {
             // Nunca vaciar el stock por un archivo que no se pudo leer
-            throw new Rechazo(Resultado.RECHAZADA, "No se cargó nada: "
+            throw new Rechazo(Resultado.RECHAZADA, "No se cargó nada (tu stock quedó como estaba): "
                     + String.join(" ", lectura.errores().stream().limit(5).toList()));
         }
 
         String nombre = texto(datos, "nombreArchivo");
         Importacion imp = importaciones.save(new Importacion(yo.getId(),
                 recortar((nombre.isBlank() ? "Excel" : nombre) + " (sin conexión)", 255)));
-        StockWriter.Resumen resumen = carga.aplicar(yo.getId(), ok, hechaEn, hechaEn, uuids::get);
+        StockWriter.Resumen resumen = carga.aplicar(yo.getId(), ok, hechaEn, hechaEn, uuids::get, lectura.codigosConError());
         imp.terminar(ok.size(), lectura.errores().size(), String.join("\n", lectura.errores().stream().limit(200).toList()));
 
         StringBuilder msj = new StringBuilder("Se cargaron " + ok.size() + " repuestos ("
                 + resumen.insertados() + " nuevos, " + resumen.actualizados() + " cambiados, "
                 + resumen.borrados() + " borrados).");
         if (!lectura.errores().isEmpty()) {
-            msj.append(' ').append(lectura.errores().size()).append(" filas con error: ")
-                    .append(String.join(" ", lectura.errores().stream().limit(3).toList()));
+            // Carga parcial: se avisa qué filas no se cargaron y por qué
+            int n = lectura.errores().size();
+            msj.append(' ').append(n == 1 ? "1 fila no se cargó" : n + " filas no se cargaron")
+                    .append(" (si el repuesto ya estaba, quedó como estaba): ")
+                    .append(String.join(" · ", lectura.errores().stream().limit(10).toList()));
+            if (n > 10) msj.append(" · y ").append(n - 10).append(" más");
         }
         Resultado resultado = Resultado.APLICADA;
         if (resumen.conservados() > 0) {
@@ -361,6 +366,37 @@ public class SyncPushService {
         long vendedorId = yo.getId();
         Set<String> codigos = CargaStock.codigos(ok);
         return new Hecho(resultado, msj.toString(), null, () -> matching.buscarDemandasPara(vendedorId, codigos));
+    }
+
+    /**
+     * Pedido hecho (quizás sin conexión): recién acá se fija si el vendedor todavía lo tiene y en esa cantidad,
+     * con las mismas reglas que la web (SolicitudService.crear).
+     */
+    private Hecho pedidoCrear(DispositivoService.Sesion sesion, Operacion op, Map<String, Object> datos) {
+        if (op.uuid() == null) throw new Rechazo(Resultado.RECHAZADA, "Falta el uuid del pedido.");
+        List<Long> yaEsta = jdbc.queryForList("SELECT version FROM solicitud WHERE uuid = ? AND comprador_id = ?",
+                Long.class, op.uuid(), sesion.usuarioId());
+        if (!yaEsta.isEmpty()) return new Hecho(Resultado.APLICADA, "Ya estaba hecho.", yaEsta.get(0));
+
+        Usuario yo = conPerfil(sesion);
+        UUID itemUuid = uuidDe(datos.get("itemUuid"));
+        List<Long> items = itemUuid == null ? List.of()
+                : jdbc.queryForList("SELECT id FROM item_stock WHERE uuid = ?", Long.class, itemUuid);
+        if (items.isEmpty()) {
+            throw new Rechazo(Resultado.RECHAZADA, "No se pudo hacer el pedido: el vendedor ya no tiene publicado ese repuesto.");
+        }
+        int cantidad;
+        try {
+            cantidad = Integer.parseInt(texto(datos, "cantidad").strip());
+        } catch (NumberFormatException e) {
+            throw new Rechazo(Resultado.RECHAZADA, "No se pudo hacer el pedido: la cantidad no es válida.");
+        }
+        try {
+            solicitudes.crear(yo, items.get(0), cantidad, op.uuid());
+        } catch (SolicitudException e) {
+            throw new Rechazo(Resultado.RECHAZADA, "No se pudo hacer el pedido: " + e.getMessage());
+        }
+        return new Hecho(Resultado.APLICADA, null, versionDePedido(op.uuid()));
     }
 
     private Hecho pedido(DispositivoService.Sesion sesion, TipoOperacion tipo, Operacion op, Map<String, Object> datos) {

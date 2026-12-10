@@ -73,6 +73,10 @@ public class Usuario {
     @Column(name = "ultima_carga")
     private Instant ultimaCarga;
 
+    /** false (por defecto) = los compradores ven "USD ***" en lugar de sus precios. */
+    @Column(name = "mostrar_precios", nullable = false)
+    private boolean mostrarPrecios;
+
     @Column(name = "creado_en", nullable = false)
     private Instant creadoEn = Instant.now();
 
@@ -199,5 +203,7 @@ public class Usuario {
     public boolean isEmailVerificado() { return emailVerificado; }
     public boolean isPendienteVerificacion() { return pendienteVerificacion; }
     public Instant getUltimaCarga() { return ultimaCarga; }
+    public boolean isMostrarPrecios() { return mostrarPrecios; }
+    public void setMostrarPrecios(boolean mostrarPrecios) { this.mostrarPrecios = mostrarPrecios; }
     public Instant getCreadoEn() { return creadoEn; }
 }

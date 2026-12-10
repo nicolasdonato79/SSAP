@@ -63,6 +63,26 @@ public class Importacion {
         this.terminadoEn = Instant.now();
     }
 
+    /** No se cargó nada porque hay filas con errores: el motivo en la primera línea y después las filas. */
+    public void fallar(String motivo, int filasError, String detalle) {
+        fallar(detalle == null || detalle.isBlank() ? motivo : motivo + "\n" + detalle);
+        this.filasError = filasError;
+    }
+
+    /** Primera línea de los errores (el motivo de una carga FALLIDA). */
+    public String getMotivo() {
+        if (errores == null) return null;
+        int fin = errores.indexOf('\n');
+        return fin < 0 ? errores : errores.substring(0, fin);
+    }
+
+    /** El resto (las filas con error de una carga FALLIDA), o null. */
+    public String getDetalleError() {
+        if (errores == null) return null;
+        int fin = errores.indexOf('\n');
+        return fin < 0 ? null : errores.substring(fin + 1);
+    }
+
     public Long getId() { return id; }
     public Long getUsuarioId() { return usuarioId; }
     public String getNombreArchivo() { return nombreArchivo; }

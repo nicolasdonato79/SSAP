@@ -10,7 +10,7 @@ const estado = {
   error: null, sinSesion: false, bloqueado: false, sesion: null, perfil: null,
   config: { diasSinSincronizar: 3 },
   catalogo: { cantidad: 0, ultima: null, bajando: false, bajados: 0 },
-  datosMoviles: false,
+  soloWifi: false,
 };
 const oyentes = new Set();
 
@@ -35,7 +35,7 @@ export async function refrescar() {
   estado.catalogo.ultima = await db.meta('ultima_catalogo');
   estado.ultimaSync = await db.meta('ultima_sync');
   estado.perfil = await db.meta('perfil');
-  estado.datosMoviles = (await db.meta('datos_moviles')) ?? false;
+  estado.soloWifi = (await db.meta('solo_wifi')) ?? false;
   const dias = estado.config.diasSinSincronizar ?? 3;
   const desde = estado.ultimaSync ?? estado.sesion?.desde;
   estado.bloqueado = !!desde && Date.now() - new Date(desde).getTime() > dias * 86400000;
@@ -91,11 +91,12 @@ export async function salir() {
   await refrescar();
 }
 
-export async function setDatosMoviles(v) {
-  await db.setMeta('datos_moviles', v);
-  estado.datosMoviles = v;
+/** "Ahorrar datos": el stock de los otros vendedores se baja solo con Wi-Fi. */
+export async function setSoloWifi(v) {
+  await db.setMeta('solo_wifi', v);
+  estado.soloWifi = v;
   emitir();
-  if (v) sincronizar({ catalogo: true });
+  if (!v) sincronizar({ catalogo: true });
 }
 
 // ---------- Cuándo sincronizar ----------
@@ -144,7 +145,12 @@ export function sincronizar(opciones = {}) {
         return;
       }
       estado.online = true;
-      if (ping.config) estado.config = ping.config;
+      if (ping.config && JSON.stringify(ping.config) !== JSON.stringify(estado.config)) {
+        // Versión nueva del servidor o reglas nuevas: se guardan para mostrarlas también sin conexión
+        estado.config = ping.config;
+        estado.sesion = { ...estado.sesion, config: ping.config };
+        await db.setMeta('sesion', estado.sesion);
+      }
       await bajarCatalogos();
       const conflictos = await subir();
       await bajarLoMio(conflictos);
@@ -184,7 +190,15 @@ async function bajarCatalogos() {
   if (r.status === 200) document.dispatchEvent(new CustomEvent('catalogos'));
 }
 
+/** Resultado de cada operación subida en esta sesión (para contestarle al usuario en el momento). */
+const resultados = new Map();
+export const resultadoDe = (opId) => resultados.get(opId) ?? null;
+export async function enCola(opId) {
+  return !!(await db.valor('SELECT count(*) FROM outbox WHERE op_id = ?', [opId]));
+}
+
 const NOMBRE_OPERACION = {
+  PEDIDO_CREAR: 'Pedido nuevo',
   ITEM_GUARDAR: 'Cambio de un repuesto', ITEM_BORRAR: 'Borrado de un repuesto', STOCK_REEMPLAZAR: 'Carga de Excel',
   PEDIDO_OFERTAR: 'Oferta', PEDIDO_SIN_STOCK: 'Respuesta "no lo tengo"', PEDIDO_ACEPTAR_CONTRAOFERTA: 'Aceptar contraoferta',
   PEDIDO_RECHAZAR_CONTRAOFERTA: 'Rechazar contraoferta', PEDIDO_ACEPTAR_OFERTA: 'Aceptar oferta',
@@ -217,6 +231,7 @@ async function subir() {
         falloServidor = true;
         continue;
       }
+      resultados.set(o.op_id, res);
       const sentencias = [{ sql: 'DELETE FROM outbox WHERE seq = ?', bind: [o.seq] }];
       if (res.version != null && o.uuid) {
         // Los cambios siguientes de lo mismo se apoyan en la versión que quedó en el servidor
@@ -277,14 +292,15 @@ async function bajarLoMio(todo) {
     }
     for (const p of b.pedidos) {
       s.push({
-        sql: `INSERT INTO pedido (uuid, version, rol, codigo, descripcion, cantidad, precio_usd, precio_oferta,
+        sql: `INSERT INTO pedido (uuid, version, rol, codigo, descripcion, cantidad, precio_usd, precio_oculto, precio_oferta,
               precio_contraoferta, estado, creada_en, actualizada_en, contraparte, pendiente, gen)
-              VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,0,?)
+              VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?)
               ON CONFLICT (uuid) DO UPDATE SET version = excluded.version, rol = excluded.rol, estado = excluded.estado,
+                precio_usd = excluded.precio_usd, precio_oculto = excluded.precio_oculto,
                 precio_oferta = excluded.precio_oferta, precio_contraoferta = excluded.precio_contraoferta,
                 actualizada_en = excluded.actualizada_en, contraparte = excluded.contraparte, gen = excluded.gen
               WHERE pedido.pendiente = 0`,
-        bind: [p.uuid, p.version, p.rol, p.codigo, p.descripcion, p.cantidad, p.precioUsd, p.precioOferta,
+        bind: [p.uuid, p.version, p.rol, p.codigo, p.descripcion, p.cantidad, p.precioUsd, p.precioOculto ? 1 : 0, p.precioOferta,
           p.precioContraoferta, p.estado, p.creadaEn, p.actualizadaEn, JSON.stringify(p.contraparte), gen],
       });
     }
@@ -319,14 +335,15 @@ async function bajarLoMio(todo) {
 
 // ---------- Stock de los otros vendedores ----------
 
-/** Con datos móviles solo si el usuario lo permitió. En PC (sin dato del tipo de red) se baja siempre. */
+/**
+ * Por defecto se baja con cualquier conexión (son pocos MB la primera vez y después solo los cambios).
+ * Con "Ahorrar datos" activado (en la app o en el celular), solo con Wi-Fi o cable.
+ */
 function redPermite() {
   const c = navigator.connection;
-  if (estado.datosMoviles) return true;
-  if (!c) return true;
-  if (c.saveData) return false;
-  if (c.type) return c.type === 'wifi' || c.type === 'ethernet';
-  return true;
+  const ahorrar = estado.soloWifi || !!c?.saveData;
+  if (!ahorrar || !c?.type) return true;
+  return c.type === 'wifi' || c.type === 'ethernet';
 }
 
 async function debeBajarCatalogo(forzar) {

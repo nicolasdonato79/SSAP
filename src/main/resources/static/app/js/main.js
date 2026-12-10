@@ -2,7 +2,7 @@
 import { html, render, useState, useEffect, useMemo, useRef } from '../vendor/preact-htm.js';
 import { db } from './db.js';
 import * as sync from './sync.js';
-import { configurarLocal, guardarItem, borrarItem, reemplazarStock, accionesPosibles, accionPedido, avisos } from './local.js';
+import { configurarLocal, guardarItem, borrarItem, reemplazarStock, accionesPosibles, accionPedido, pedirRepuesto, avisos } from './local.js';
 import { leerExcel } from './excel.js';
 import { crearDetector } from './marca.js';
 import { buscar } from './busqueda.js';
@@ -34,9 +34,9 @@ function useEstado() {
 }
 
 function useHash() {
-  const [h, setH] = useState(location.hash || '#/stock');
+  const [h, setH] = useState(location.hash || '#/buscar');
   useEffect(() => {
-    const f = () => setH(location.hash || '#/stock');
+    const f = () => setH(location.hash || '#/buscar');
     addEventListener('hashchange', f);
     return () => removeEventListener('hashchange', f);
   }, []);
@@ -196,7 +196,7 @@ function CargaExcel({ cerrar, cantidadActual }) {
     setLeyendo(false);
   }
   async function confirmar() {
-    await reemplazarStock(archivo.name, lectura.filas);
+    await reemplazarStock(archivo.name, lectura.filas, lectura.codigosConError);
     cerrar(true);
   }
   return html`<${Modal} titulo="Cargar stock desde Excel" cerrar=${() => cerrar(false)}>
@@ -206,9 +206,11 @@ function CargaExcel({ cerrar, cantidadActual }) {
     ${leyendo ? html`<p>Leyendo…</p>` : null}
     ${lectura?.errorFatal ? html`<p class="msg msg-error">${lectura.errorFatal}</p>` : null}
     ${lectura?.filas ? html`
-      <p class="msg ${lectura.filas.length ? 'msg-ok' : 'msg-error'}">Se leyeron <b>${lectura.filas.length}</b> repuestos.
-        ${lectura.errores.length ? html` <b>${lectura.errores.length}</b> filas con errores (no se cargan):` : null}</p>
-      ${lectura.errores.length ? html`<pre class="errores">${lectura.errores.slice(0, 50).join('\n')}</pre>` : null}
+      <p class="msg ${lectura.filas.length ? 'msg-ok' : 'msg-error'}">Se leyeron <b>${lectura.filas.length}</b> repuestos${lectura.filas.length ? '' : ': ninguna fila se pudo cargar'}.</p>
+      ${lectura.errores.length ? html`
+        <p class="msg msg-aviso"><b>${lectura.errores.length === 1 ? '1 fila no se carga' : `${lectura.errores.length} filas no se cargan`}</b>
+          (si el repuesto ya estaba publicado, queda como estaba). Estas son y por qué:</p>
+        <pre class="errores">${lectura.errores.slice(0, 50).join('\n')}${lectura.errores.length > 50 ? `\n… y ${lectura.errores.length - 50} más` : ''}</pre>` : null}
       ${lectura.filas.length ? html`
         <p>Esto <b>reemplaza todo tu stock</b> (hoy tenés ${cantidadActual} repuestos). Se guarda en este equipo
           ahora y se sube cuando haya conexión.</p>
@@ -243,6 +245,9 @@ function MiStock({ e }) {
       <button class="btn btn-primario" disabled=${e.bloqueado} onClick=${() => setEditando('nuevo')}>+ Agregar</button>
       <button class="btn" disabled=${e.bloqueado} onClick=${() => setExcel(true)}>Cargar Excel</button>
     </div>
+    ${e.perfil && !e.perfil.mostrarPrecios ? html`<p class="msg msg-aviso">Tus precios <b>no se muestran</b> a los
+      compradores: ven <b>USD ***</b> y te los consultan con un pedido. Lo cambiás en la web, en
+      <a href="/configuracion">Configuración → Mostrar precios</a>.</p>` : null}
     ${items && !items.length ? html`<p class="vacio">Todavía no cargaste repuestos. Subí tu Excel o agregalos uno por uno.</p>` : null}
     <ul class="lista">
       ${vista.map(i => html`<li class="item" onClick=${() => !e.bloqueado && setEditando(i)}>
@@ -280,12 +285,13 @@ function Pedido({ p, bloqueado, alCambiar }) {
   const total = (u) => (u == null ? '' : ` · total ${mostrarPrecio(u * p.cantidad)}`);
   const boton = (tipo, texto, clase = 'btn') => html`<button class=${clase} disabled=${bloqueado} onClick=${() => hacer(tipo)}>${texto}</button>`;
   return html`<li class="item pedido">
-    <div class="item-cab"><b class="codigo">${p.codigo}</b> <span class=${'etiqueta e-' + p.estado.toLowerCase()}>${ESTADO_PEDIDO[p.estado]}</span>
+    <div class="item-cab"><b class="codigo">${p.codigo}</b> <span class=${'etiqueta e-' + p.estado.toLowerCase()}>${
+      p.version == null ? 'Se manda cuando haya conexión' : ESTADO_PEDIDO[p.estado]}</span>
       ${p.pendiente ? html`<span class="etiqueta pendiente">Sin subir</span>` : null}</div>
     ${p.descripcion ? html`<div>${p.descripcion}</div>` : null}
     <div class="chico">${p.rol === 'VENDEDOR' ? 'Lo pide' : 'Se lo pediste a'} <b>${contra.nombre}</b>
       ${contra.ciudad ? ` de ${contra.ciudad}, ${contra.estado}` : ''} · ${p.cantidad} ${p.cantidad === 1 ? 'unidad' : 'unidades'}</div>
-    <div class="chico">Publicado: ${mostrarPrecio(p.precio_usd)}
+    <div class="chico">Publicado: ${mostrarPrecio(p.precio_usd, !!p.precio_oculto)}
       ${p.precio_oferta != null ? html` · Oferta: <b>${mostrarPrecio(p.precio_oferta)}</b>${total(p.precio_oferta)}` : null}
       ${p.precio_contraoferta != null ? html` · Contraoferta: <b>${mostrarPrecio(p.precio_contraoferta)}</b>${total(p.precio_contraoferta)}` : null}</div>
     ${p.estado === 'ACEPTADA' && contra.telefono ? html`<a class="btn btn-wa" href=${linkWhatsapp(contra.telefono)} target="_blank" rel="noopener">Escribirle por WhatsApp</a>` : null}
@@ -329,30 +335,37 @@ function Pedidos({ e }) {
 
 // ---------- Buscar ----------
 
-function Pedir({ r, cerrar, online }) {
+function Pedir({ r, cerrar, online, bloqueado }) {
   const [cantidad, setCantidad] = useState('1');
   const [msg, setMsg] = useState(null);
   const [enviando, setEnviando] = useState(false);
   async function pedir() {
     setEnviando(true);
     try {
-      await api.pedidoNuevo(r.uuid, Number(cantidad));
-      setMsg({ ok: true, texto: 'Listo: el pedido le llegó al vendedor. Lo seguís en "Pedidos".' });
-      sync.sincronizar();
-    } catch (err) {
-      setMsg({ ok: false, texto: err instanceof SinConexion ? 'Se cortó la conexión. Probá de nuevo.' : err.message });
+      const p = await pedirRepuesto(r, cantidad);
+      if (p.error) { setMsg({ ok: false, texto: p.error }); return; }
+      // Con conexión se manda ya y se contesta en el momento; sin conexión queda guardado
+      for (let vuelta = 0; vuelta < 3 && sync.leerEstado().online && !sync.resultadoDe(p.opId) && await sync.enCola(p.opId); vuelta++) {
+        await sync.sincronizar();
+      }
+      const res = sync.resultadoDe(p.opId);
+      if (res?.resultado === 'APLICADA') setMsg({ ok: true, texto: 'Listo: el pedido le llegó al vendedor. Lo seguís en "Pedidos → Pedí yo".' });
+      else if (res) setMsg({ ok: false, texto: res.mensaje || 'No se pudo hacer el pedido.' });
+      else setMsg({ ok: true, texto: 'Pedido guardado. Se le manda al vendedor apenas vuelva la conexión (ahí se confirma que todavía lo tenga). Lo ves en "Pedidos → Pedí yo".' });
     } finally {
       setEnviando(false);
     }
   }
   return html`<${Modal} titulo=${'Pedir ' + r.codigo} cerrar=${cerrar}>
     <p>${r.descripcion ?? ''} <br /><span class="chico">${r.vendedor_nombre} · ${r.ciudad}, ${r.estado}</span></p>
-    <p><b class="precio">${mostrarPrecio(r.precio)}</b> · ${mostrarCantidad(r.cantidad)}</p>
-    ${!online ? html`<p class="msg msg-aviso">Para pedir necesitás conexión (el vendedor tiene que confirmar su stock actual).</p>` : null}
+    <p><b class="precio">${mostrarPrecio(r.precio, !!r.precio_oculto)}</b> · ${mostrarCantidad(r.cantidad)}</p>
+    ${r.precio_oculto ? html`<p class="chico">El vendedor no publica sus precios: te lo pasa cuando le hacés el pedido.</p>` : null}
+    ${!online && !msg ? html`<p class="msg msg-aviso">Estás sin conexión: el pedido queda guardado y se manda solo cuando vuelva.
+      Ahí se confirma que el vendedor todavía lo tenga.</p>` : null}
     ${msg ? html`<p class=${'msg ' + (msg.ok ? 'msg-ok' : 'msg-error')}>${msg.texto}</p>` : null}
     ${!msg?.ok ? html`<div class="acciones">
       <label class="en-linea">Cantidad <input class="cantidad-input" inputmode="numeric" value=${cantidad} onInput=${x => setCantidad(x.target.value)} /></label>
-      <button class="btn btn-primario" disabled=${!online || enviando} onClick=${pedir}>${enviando ? 'Enviando…' : 'Hacer el pedido'}</button>
+      <button class="btn btn-primario" disabled=${enviando || bloqueado} onClick=${pedir}>${enviando ? 'Enviando…' : 'Hacer el pedido'}</button>
     </div>` : null}
   <//>`;
 }
@@ -384,7 +397,8 @@ function Buscar({ e }) {
       ? html`Buscás en ${e.catalogo.cantidad.toLocaleString('es-VE')} repuestos de otros vendedores
           (${e.catalogo.bajando ? `bajando… ${e.catalogo.bajados}` : `actualizado ${hace(e.catalogo.ultima)}`}). Funciona sin conexión.`
       : e.catalogo.bajando ? `Bajando el stock de los otros vendedores… ${e.catalogo.bajados}`
-      : 'Todavía no se bajó el stock de los otros vendedores: se baja con conexión por Wi-Fi (o activá los datos móviles en "Estado").'}</p>
+      : e.soloWifi ? 'Todavía no se bajó el stock de los otros vendedores: se baja cuando haya Wi-Fi ("Ahorrar datos" está activado en "Estado").'
+      : 'Todavía no se bajó el stock de los otros vendedores: se baja apenas haya conexión.'}</p>
     <div class="herramientas">
       <input type="search" placeholder="Código o palabras: disco ranger, bujia civic…" value=${texto} onInput=${x => setTexto(x.target.value)} />
       <select value=${estadoF} onChange=${x => setEstadoF(x.target.value)}><option value="">Todo el país</option>
@@ -399,10 +413,10 @@ function Buscar({ e }) {
       <div>${r.descripcion ?? ''}</div>
       <div class="chico">${[r.vehiculo, nombreMarca(r.marca_id), r.marca_repuesto].filter(Boolean).join(' · ')}</div>
       <div class="chico">${r.vendedor_nombre} · ${r.ciudad}, ${r.estado}</div>
-      <div class="item-pie"><span>${mostrarCantidad(r.cantidad)}</span><b class="precio">${mostrarPrecio(r.precio)}</b></div>
+      <div class="item-pie"><span>${mostrarCantidad(r.cantidad)}</span><b class="precio">${mostrarPrecio(r.precio, !!r.precio_oculto)}</b></div>
     </li>`)}</ul>
     ${res ? html`<${Paginas} total=${res.filas.length} pagina=${pagina} porPagina=${porPagina} setPagina=${setPagina} setPorPagina=${setPorPagina} />` : null}
-    ${pidiendo ? html`<${Pedir} r=${pidiendo} online=${e.online} cerrar=${() => setPidiendo(null)} />` : null}
+    ${pidiendo ? html`<${Pedir} r=${pidiendo} online=${e.online} bloqueado=${e.bloqueado} cerrar=${() => setPidiendo(null)} />` : null}
   </section>`;
 }
 
@@ -433,6 +447,7 @@ function Estado({ e, persistente }) {
     <div class=${'estado-caja ' + t.clase}><span class="punto"></span> ${t.texto}</div>
     <dl class="datos">
       <dt>Usuario</dt><dd>${e.sesion?.usuario?.nombre} (${e.sesion?.usuario?.username})</dd>
+      <dt>Versión</dt><dd>${e.config?.version ?? '—'}</dd>
       <dt>Última sincronización</dt><dd>${e.ultimaSync ? new Date(e.ultimaSync).toLocaleString('es-VE') : 'nunca'}</dd>
       <dt>Cambios por subir</dt><dd>${e.pendientes}</dd>
       <dt>Stock de otros vendedores</dt><dd>${e.catalogo.cantidad.toLocaleString('es-VE')} repuestos · ${hace(e.catalogo.ultima)}</dd>
@@ -443,8 +458,9 @@ function Estado({ e, persistente }) {
       <button class="btn btn-primario" disabled=${e.sincronizando} onClick=${() => sync.sincronizar({ catalogo: true })}>Sincronizar ahora</button>
       ${instalable ? html`<button class="btn" onClick=${async () => { eventoInstalar.prompt(); await eventoInstalar.userChoice; eventoInstalar = null; setInstalable(false); }}>Instalar la app</button>` : null}
     </div>
-    <label class="interruptor"><input type="checkbox" checked=${e.datosMoviles} onChange=${x => sync.setDatosMoviles(x.target.checked)} />
-      Bajar el stock de los otros vendedores también con datos móviles (si no, solo con Wi-Fi)</label>
+    <label class="interruptor"><input type="checkbox" checked=${e.soloWifi} onChange=${x => sync.setSoloWifi(x.target.checked)} />
+      <span>Ahorrar datos: bajar el stock de los otros vendedores solo con Wi-Fi.
+        <span class="chico">La primera vez son unos pocos MB y después solo los cambios.</span></span></label>
     <h3>Avisos</h3>
     ${!lista.length ? html`<p class="chico">No hay avisos.</p>` : null}
     <ul class="lista">${lista.map(a => html`<li class=${'item aviso ' + (a.resultado === 'RECHAZADA' || a.resultado === 'CONFLICTO' ? 'aviso-error' : '')}>
@@ -471,28 +487,82 @@ function App({ persistente }) {
   const e = useEstado();
   const hash = useHash();
   if (!e.sesion || e.sinSesion) return html`<${Login} e=${e} />`;
-  const pantalla = hash.startsWith('#/pedidos') ? 'pedidos' : hash.startsWith('#/buscar') ? 'buscar' : hash.startsWith('#/estado') ? 'estado' : 'stock';
+  const pantalla = hash.startsWith('#/pedidos') ? 'pedidos' : hash.startsWith('#/stock') ? 'stock' : hash.startsWith('#/estado') ? 'estado' : 'buscar';
+  const u = e.sesion.usuario;
   const nav = (id, texto, icono) => html`<a href=${'#/' + id} class=${pantalla === id ? 'activa' : ''}><span class="ico">${icono}</span>${texto}</a>`;
   return html`
     <header class="top">
-      <a class="logo" href="#/stock"><img src="img/icono.svg" alt="" width="28" height="28" /><span>Stock <b>Multimarca</b></span></a>
+      <a class="logo" href="#/buscar"><img src="img/icono.svg" alt="" width="28" height="28" /><span>Stock <b>Multimarca</b></span></a>
       <${Indicador} e=${e} />
     </header>
+    <div class="sub-top">
+      <span class="usuario-actual" title=${u.nombre && u.nombre !== u.username ? `${u.nombre} (${u.username})` : u.username}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+          stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 4-6 8-6s8 2 8 6" /></svg>
+        <b>${u.username}</b>${u.nombre && u.nombre !== u.username ? html` · ${u.nombre}` : null}
+        ${u.admin ? html`<span class="etiqueta admin">admin</span>` : null}
+      </span>
+      ${e.config?.version ? html`<span class="version-app" title="Versión del programa">${e.config.version}</span>` : null}
+    </div>
     <${Actualizacion} />
     ${e.bloqueado ? html`<div class="banner banner-error">Hace más de ${e.config.diasSinSincronizar} días que este equipo no
       sincroniza. Conectate a internet para seguir haciendo cambios (podés seguir consultando).</div>` : null}
     ${e.perfil && !e.perfil.perfilCompleto ? html`<div class="banner">Te falta completar tu perfil (teléfono, estado y ciudad)
       para publicar y pedir. <a href="/configuracion">Completalo en la web</a>.</div>` : null}
     <main class="contenido">
-      ${pantalla === 'stock' ? html`<${MiStock} e=${e} />` : null}
-      ${pantalla === 'pedidos' ? html`<${Pedidos} e=${e} />` : null}
       ${pantalla === 'buscar' ? html`<${Buscar} e=${e} />` : null}
+      ${pantalla === 'pedidos' ? html`<${Pedidos} e=${e} />` : null}
+      ${pantalla === 'stock' ? html`<${MiStock} e=${e} />` : null}
       ${pantalla === 'estado' ? html`<${Estado} e=${e} persistente=${persistente} />` : null}
     </main>
     <nav class="abajo">
-      ${nav('stock', 'Mi stock', '▦')}${nav('pedidos', 'Pedidos', '⇄')}${nav('buscar', 'Buscar', '⌕')}${nav('estado', 'Estado', '●')}
+      ${nav('buscar', 'Buscar', '⌕')}${nav('pedidos', 'Pedidos', '⇄')}${nav('stock', 'Mi stock', '▦')}${nav('estado', 'Estado', '●')}
     </nav>`;
 }
+
+// ---------- Una sola ventana a la vez ----------
+// La base del equipo se abre en exclusiva. Con un "candado" del navegador (Web Locks) la ventana nueva espera a
+// que la anterior la suelte (al recargar o actualizar pasa solo) o, si la otra sigue abierta, se la puede quitar.
+
+function Pantalla({ children }) {
+  return html`<main class="login"><div class="tarjeta">
+    <div class="logo-grande"><img src="img/icono.svg" alt="" /> <span>Stock <b>Multimarca</b></span></div>${children}</div></main>`;
+}
+
+/** Espera el candado de la base. Devuelve cuando esta ventana lo tiene. */
+function tomarCandado(raiz) {
+  if (!navigator.locks) return Promise.resolve();
+  return new Promise((resolve) => {
+    let listo = false;
+    const tener = (lock) => {
+      if (!lock || listo) return null;
+      listo = true;
+      resolve();
+      return new Promise(() => {}); // se tiene mientras la ventana esté abierta
+    };
+    const perdido = (err) => {
+      // Otra ventana pidió usar la app: esta suelta la base y lo avisa
+      if (err?.name !== 'AbortError' || !listo) return;
+      db.cerrar();
+      render(html`<${Pantalla}><p class="msg msg-aviso">La app se abrió en otra ventana, así que esta se pausó para no
+        mezclar los datos.</p><button class="btn btn-primario" onClick=${() => location.reload()}>Usar la app en esta ventana</button><//>`, raiz);
+    };
+    navigator.locks.request('ssap-base', { ifAvailable: true }, tener).catch(perdido).then((r) => {
+      if (listo) return;
+      // Ocupado: se espera en la fila (si la otra se cierra o se recarga, entra sola) y se ofrece quitársela
+      render(html`<${Pantalla}><p>La app está abierta en otra ventana o pestaña.</p>
+        <p class="chico">Si la cerrás, esta sigue sola. O podés pasarla a esta ventana (la otra queda en pausa).</p>
+        <button class="btn btn-primario" onClick=${() => navigator.locks.request('ssap-base', { steal: true }, tener).catch(perdido)}>
+          Usar la app en esta ventana</button><//>`, raiz);
+      navigator.locks.request('ssap-base', tener).catch(perdido);
+      return r;
+    });
+  });
+}
+
+// Al recargar o cerrar, soltar la base enseguida (la página nueva no tiene que esperar)
+addEventListener('pagehide', (e) => { if (!e.persisted) db.cerrar(); });
+addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
 
 async function arrancar() {
   const raiz = document.getElementById('app');
@@ -513,13 +583,14 @@ async function arrancar() {
     });
   }
   try {
+    await tomarCandado(raiz);
     const { persistente } = await sync.iniciar();
     await cargarCatalogos();
     render(html`<${App} persistente=${persistente} />`, raiz);
     if (sync.leerEstado().sesion) sync.sincronizar();
   } catch (err) {
     const msg = String(err.message).includes('OTRA_PESTANA')
-      ? 'La app ya está abierta en otra pestaña o ventana. Cerrá las otras y recargá esta.'
+      ? 'La app tardó en liberarse de la ventana anterior. Tocá "Reintentar".'
       : 'No se pudo abrir la base de este equipo: ' + err.message;
     render(html`<main class="login"><div class="tarjeta"><p class="msg msg-error">${msg}</p>
       <button class="btn" onClick=${() => location.reload()}>Reintentar</button></div></main>`, raiz);

@@ -133,3 +133,11 @@ pre.errores { background: #F7F8FA; border: 1px solid var(--line); border-radius:
 .form input, .form select { width: 100%; }
 .logo span { white-space: nowrap; }
 @media (max-width: 440px) { .logo span { display: none; } }
+
+/* Usuario logueado y versión (como en la web) */
+.sub-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 14px;
+  background: var(--surface); border-bottom: 1px solid var(--line); font-size: 14px; color: var(--muted); }
+.usuario-actual { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.usuario-actual b { color: var(--ink); }
+.etiqueta.admin { background: var(--navy); color: #fff; }
+.version-app { font-size: 12px; color: var(--muted); flex: none; }

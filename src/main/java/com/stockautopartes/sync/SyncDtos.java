@@ -23,8 +23,8 @@ public final class SyncDtos {
     public record UsuarioDto(String username, String nombre, boolean admin, boolean perfilCompleto) {
     }
 
-    /** Reglas que el equipo aplica sin conexión. */
-    public record Config(int diasSinSincronizar, int diasToken) {
+    /** Reglas que el equipo aplica sin conexión, y la versión del programa ("V.1.0.0", como en la web). */
+    public record Config(int diasSinSincronizar, int diasToken, String version) {
     }
 
     public record Error(String error, String mensaje) {
@@ -44,8 +44,9 @@ public final class SyncDtos {
                                 List<DemandaDto> demandas, List<BorradoDto> borrados) {
     }
 
+    /** mostrarPrecios: si los compradores ven sus precios (si no, ven "USD ***"). */
     public record PerfilDto(String username, String nombre, String telefono, String estado, String ciudad,
-                            boolean perfilCompleto, Instant ultimaCarga, List<Integer> marcas) {
+                            boolean perfilCompleto, Instant ultimaCarga, List<Integer> marcas, boolean mostrarPrecios) {
     }
 
     /** cantidad/precioUsd null = a consultar. marcaId = marca del vehículo (null = no se sabe). */
@@ -58,8 +59,9 @@ public final class SyncDtos {
      * rol: VENDEDOR (me lo pidieron) o COMPRADOR (lo pedí yo). La contraparte trae teléfono solo si el pedido
      * está ACEPTADO, igual que en la web.
      */
+    /** precioOculto: el vendedor no publica precios; el precio publicado no viaja (el comprador ve "USD ***"). */
     public record PedidoDto(UUID uuid, long version, String rol, String codigo, String descripcion, int cantidad,
-                            BigDecimal precioUsd, BigDecimal precioOferta, BigDecimal precioContraoferta,
+                            BigDecimal precioUsd, boolean precioOculto, BigDecimal precioOferta, BigDecimal precioContraoferta,
                             String estado, Instant creadaEn, Instant actualizadaEn, ContraparteDto contraparte) {
     }
 

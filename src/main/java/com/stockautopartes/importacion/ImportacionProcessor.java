@@ -48,17 +48,24 @@ public class ImportacionProcessor {
         try {
             ResultadoLectura resultado = lector.leer(archivo);
             if (resultado.filasOk().isEmpty()) {
-                // Nunca vaciar el stock por un archivo que no se pudo leer (sin títulos reconocibles, todo con errores)
-                String motivo = resultado.errores().isEmpty() ? "El archivo no trae ningún repuesto."
-                        : "No se cargó nada (tu stock quedó como estaba): " + resultado.errores().get(0);
-                actualizar(importacionId, imp -> imp.fallar(motivo));
+                // Archivo sin títulos reconocibles, vacío o con todas las filas mal: el stock queda como estaba
+                int n = resultado.errores().size();
+                String motivo = n == 0 ? "El archivo no trae ningún repuesto."
+                        : n == 1 ? "No se cargó nada (tu stock quedó como estaba): " + resultado.errores().get(0)
+                        : "No se cargó nada (tu stock quedó como estaba): ninguna fila se pudo leer.";
+                String detalle = n > 1 ? resultado.errores().stream().limit(maxErroresGuardados)
+                        .collect(Collectors.joining("\n")) : null;
+                actualizar(importacionId, imp -> imp.fallar(motivo, n, detalle));
                 return;
             }
+
             Instant ahora = Instant.now();
 
             tx.executeWithoutResult(status -> {
                 Importacion imp = importaciones.findById(importacionId).orElseThrow();
-                carga.aplicar(imp.getUsuarioId(), resultado.filasOk(), ahora, ahora);
+                // Carga parcial: las filas con error no se cargan y, si ese repuesto ya estaba, queda como estaba
+                carga.aplicar(imp.getUsuarioId(), resultado.filasOk(), ahora, ahora, f -> null,
+                        resultado.codigosConError());
                 String errores = resultado.errores().stream()
                         .limit(maxErroresGuardados)
                         .collect(Collectors.joining("\n"));

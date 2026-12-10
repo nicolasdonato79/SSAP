@@ -11,6 +11,9 @@
     <div class="wrap">
         <h1>Mi stock</h1>
         <p class="lead">Subí tu listado en Excel y queda visible para compradores de todo el país.</p>
+        <p class="msg msg-aviso" th:unless="${yoMuestraPrecios}">Tus precios <strong>no se muestran</strong> a los
+            compradores: ven <strong>USD ***</strong> y te los consultan con un pedido. Lo cambiás en
+            <a href="/configuracion">Configuración → Mostrar precios</a>.</p>
         <div class="cifras">
             <div><b id="totalPublicados" th:text="${total}">0</b>productos publicados</div>
             <div th:if="${usuario.ultimaCarga}"><b th:text="${@fechas.formatear(usuario.ultimaCarga)}"></b>última carga</div>

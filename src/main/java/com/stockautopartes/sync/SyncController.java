@@ -66,7 +66,8 @@ public class SyncController {
                           SyncCatalogoService catalogo, com.stockautopartes.solicitud.SolicitudService solicitudes,
                           com.stockautopartes.usuario.UsuarioActual usuarioActual, JdbcTemplate jdbc, Clock clock,
                           @Value("${app.sync.dias-sin-sincronizar:3}") int diasSinSincronizar,
-                          @Value("${app.sync.dias-token:30}") int diasToken) {
+                          @Value("${app.sync.dias-token:30}") int diasToken,
+                          @Value("${app.version:}") String version) {
         this.dispositivos = dispositivos;
         this.pull = pull;
         this.push = push;
@@ -75,7 +76,9 @@ public class SyncController {
         this.usuarioActual = usuarioActual;
         this.jdbc = jdbc;
         this.clock = clock;
-        this.config = new Config(diasSinSincronizar, diasToken);
+        // Como ModeloGlobal: sin pasar por Maven queda "@project.version@" y no se muestra
+        this.config = new Config(diasSinSincronizar, diasToken,
+                version.isBlank() || version.startsWith("@") ? null : "V." + version);
     }
 
     // ---------- Login ----------

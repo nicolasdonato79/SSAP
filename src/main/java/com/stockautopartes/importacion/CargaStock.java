@@ -44,15 +44,19 @@ public class CargaStock {
      * @param corte     los ítems cambiados en el servidor después de esta hora se conservan (ver StockWriter)
      */
     public StockWriter.Resumen aplicar(long usuarioId, List<FilaStock> filas, Instant cargadoEn, Instant corte) {
-        return aplicar(usuarioId, filas, cargadoEn, corte, f -> null);
+        return aplicar(usuarioId, filas, cargadoEn, corte, f -> null, java.util.Set.of());
     }
 
-    /** @param uuidDe uuid que la app sin conexión ya le dio a cada fila (null = el servidor genera uno). */
+    /**
+     * @param uuidDe    uuid que la app sin conexión ya le dio a cada fila (null = el servidor genera uno)
+     * @param conservar códigos de las filas con error: si ya estaban publicados, quedan como estaban
+     */
     public StockWriter.Resumen aplicar(long usuarioId, List<FilaStock> filas, Instant cargadoEn, Instant corte,
-                                       java.util.function.Function<FilaStock, java.util.UUID> uuidDe) {
+                                       java.util.function.Function<FilaStock, java.util.UUID> uuidDe,
+                                       Set<String> conservar) {
         Set<Integer> marcasVendedor = asignadorMarca.marcasDe(usuarioId);
         StockWriter.Resumen resumen = stockWriter.reemplazarStock(usuarioId, filas, cargadoEn, corte,
-                f -> detectorMarca.detectar(f.vehiculo(), f.marca(), f.descripcion(), marcasVendedor), uuidDe);
+                f -> detectorMarca.detectar(f.vehiculo(), f.marca(), f.descripcion(), marcasVendedor), uuidDe, conservar);
         equivalencias.registrar(relaciones(filas), usuarioId);
         usuarios.findById(usuarioId).ifPresent(u -> u.setUltimaCarga(cargadoEn));
         return resumen;
