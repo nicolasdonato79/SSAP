@@ -6,13 +6,15 @@ import jakarta.persistence.*;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.UUID;
 
 /**
  * Un comprador le pide a un vendedor una cantidad de un ítem, y negocian el precio:
  * el vendedor confirma stock y ofrece precio; el comprador acepta o contraoferta;
  * ante una contraoferta el vendedor acepta o rechaza.
  * Copia código, descripción y precio publicado porque el stock se reemplaza en cada carga.
- * Los teléfonos de cada uno se muestran recién cuando el pedido queda ACEPTADO.
+ * Cuando queda ACEPTADO se abre el chat del pedido (issue #10): pago, envío y comprobantes van por ahí,
+ * sin pasar teléfonos, para que quede registro de todo.
  */
 @Entity
 @Table(name = "solicitud")
@@ -21,6 +23,10 @@ public class Solicitud {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    /** Id para la sincronización (issue #9). */
+    @Column(nullable = false, updatable = false)
+    private UUID uuid = UUID.randomUUID();
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "comprador_id")
@@ -173,6 +179,7 @@ public class Solicitud {
     public boolean isAbierta() { return !estado.esFinal(); }
 
     public Long getId() { return id; }
+    public UUID getUuid() { return uuid; }
     public Usuario getComprador() { return comprador; }
     public Usuario getVendedor() { return vendedor; }
     public String getCodigo() { return codigo; }
