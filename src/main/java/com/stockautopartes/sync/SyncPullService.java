@@ -1,7 +1,6 @@
 package com.stockautopartes.sync;
 
 import com.stockautopartes.marca.Marca;
-import com.stockautopartes.solicitud.EstadoSolicitud;
 import com.stockautopartes.sync.SyncDtos.BorradoDto;
 import com.stockautopartes.sync.SyncDtos.ContraparteDto;
 import com.stockautopartes.sync.SyncDtos.DemandaDto;
@@ -132,7 +131,7 @@ public class SyncPullService {
         Usuario u = usuarios.findById(usuarioId).orElseThrow();
         return new PerfilDto(u.getUsername(), u.getNombre(), u.getTelefono(), u.getEstado(), u.getCiudad(),
                 u.isPerfilCompleto(), u.getUltimaCarga(),
-                u.getMarcasOrdenadas().stream().map(Marca::getId).toList());
+                u.getMarcasOrdenadas().stream().map(Marca::getId).toList(), u.isMostrarPrecios());
     }
 
     private List<ItemDto> items(long usuarioId, List<UUID> uuids) {
@@ -154,19 +153,20 @@ public class SyncPullService {
                 SELECT s.uuid, s.version, s.codigo, s.descripcion, s.cantidad, s.precio_usd, s.precio_oferta,
                        s.precio_contraoferta, s.estado, s.creada_en, s.actualizada_en,
                        (s.vendedor_id = :u) AS soy_vendedor,
-                       o.nombre AS o_nombre, o.ciudad AS o_ciudad, o.estado AS o_estado
+                       o.nombre AS o_nombre, o.ciudad AS o_ciudad, o.estado AS o_estado,
+                       (SELECT v.mostrar_precios FROM usuario v WHERE v.id = s.vendedor_id) AS vendedor_muestra
                 FROM solicitud s
                 JOIN usuario o ON o.id = CASE WHEN s.vendedor_id = :u THEN s.comprador_id ELSE s.vendedor_id END
                 WHERE (s.comprador_id = :u OR s.vendedor_id = :u) AND s.uuid IN (:uuids)
                 """, new MapSqlParameterSource("u", usuarioId).addValue("uuids", uuids), (rs, i) -> {
             String estado = rs.getString("estado");
+            boolean oculto = !rs.getBoolean("soy_vendedor") && !rs.getBoolean("vendedor_muestra");
             return new PedidoDto(rs.getObject("uuid", UUID.class), rs.getLong("version"),
                     rs.getBoolean("soy_vendedor") ? "VENDEDOR" : "COMPRADOR",
                     rs.getString("codigo"), rs.getString("descripcion"), rs.getInt("cantidad"),
-                    rs.getBigDecimal("precio_usd"), rs.getBigDecimal("precio_oferta"),
+                    oculto ? null : rs.getBigDecimal("precio_usd"), oculto, rs.getBigDecimal("precio_oferta"),
                     rs.getBigDecimal("precio_contraoferta"), estado,
                     instante(rs, "creada_en"), instante(rs, "actualizada_en"),
-                    // Sin teléfono: una vez aceptado, todo se habla en el chat del pedido (issue #10)
                     new ContraparteDto(rs.getString("o_nombre"), rs.getString("o_ciudad"), rs.getString("o_estado"),
                             null));
         });

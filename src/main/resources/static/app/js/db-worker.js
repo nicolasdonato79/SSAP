@@ -2,7 +2,7 @@
 // Corre en un Worker porque OPFS solo se puede usar así. Si se corta la luz, lo que ya se confirmó queda.
 import sqlite3InitModule from '../vendor/sqlite/sqlite3.js';
 
-const ESQUEMA = 3;
+const ESQUEMA = 4; // 4: precio_oculto (opción "Mostrar precios" del vendedor)
 
 let db = null;
 let persistente = false;
@@ -20,7 +20,7 @@ CREATE INDEX IF NOT EXISTS ix_item_codigo ON item (codigo);
 -- Pedidos (como vendedor y como comprador)
 CREATE TABLE IF NOT EXISTS pedido (
   uuid TEXT PRIMARY KEY, version INTEGER, rol TEXT, codigo TEXT, descripcion TEXT, cantidad INTEGER,
-  precio_usd REAL, precio_oferta REAL, precio_contraoferta REAL, estado TEXT, creada_en TEXT, actualizada_en TEXT,
+  precio_usd REAL, precio_oculto INTEGER NOT NULL DEFAULT 0, precio_oferta REAL, precio_contraoferta REAL, estado TEXT, creada_en TEXT, actualizada_en TEXT,
   contraparte TEXT, pendiente INTEGER NOT NULL DEFAULT 0, gen INTEGER NOT NULL DEFAULT 0);
 
 CREATE TABLE IF NOT EXISTS demanda (uuid TEXT PRIMARY KEY, version INTEGER, texto TEXT, estado TEXT, creada_en TEXT,
@@ -29,8 +29,8 @@ CREATE TABLE IF NOT EXISTS demanda (uuid TEXT PRIMARY KEY, version INTEGER, text
 -- Stock de los otros vendedores (para buscar sin conexión)
 CREATE TABLE IF NOT EXISTS otro (
   rid INTEGER PRIMARY KEY, uuid TEXT NOT NULL UNIQUE, codigo TEXT, codigo_norm TEXT, descripcion TEXT,
-  marca_repuesto TEXT, vehiculo TEXT, marca_id INTEGER, cantidad INTEGER, precio REAL, cargado_en TEXT,
-  vendedor TEXT, vendedor_nombre TEXT, estado TEXT, ciudad TEXT, texto TEXT);
+  marca_repuesto TEXT, vehiculo TEXT, marca_id INTEGER, cantidad INTEGER, precio REAL,
+  precio_oculto INTEGER NOT NULL DEFAULT 0, cargado_en TEXT, vendedor TEXT, vendedor_nombre TEXT, estado TEXT, ciudad TEXT, texto TEXT);
 CREATE INDEX IF NOT EXISTS ix_otro_codigo ON otro (codigo_norm);
 CREATE VIRTUAL TABLE IF NOT EXISTS otro_fts USING fts5(texto, content='', tokenize='trigram');
 
@@ -58,7 +58,7 @@ async function abrir() {
       try {
         pool = await sqlite3.installOpfsSAHPoolVfs({ name: 'ssap' });
       } catch (e) {
-        if (intento >= 8) throw e;
+        if (intento >= 20) throw e; // ~10 segundos
         await new Promise(r => setTimeout(r, 500));
       }
     }
@@ -137,10 +137,10 @@ function guardarOtros({ items, borrados, relaciones }) {
       sacar(i.uuid);
       db.exec({
         sql: `INSERT INTO otro (uuid, codigo, codigo_norm, descripcion, marca_repuesto, vehiculo, marca_id, cantidad,
-              precio, cargado_en, vendedor, vendedor_nombre, estado, ciudad, texto)
-              VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+              precio, precio_oculto, cargado_en, vendedor, vendedor_nombre, estado, ciudad, texto)
+              VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         bind: [i.uuid, i.codigo, i.codigoNorm, i.descripcion, i.marcaRepuesto, i.vehiculo, i.marcaId, i.cantidad,
-          i.precioUsd, i.cargadoEn, i.vendedor, i.vendedorNombre, i.estado, i.ciudad, i.texto],
+          i.precioOculto ? null : i.precioUsd, i.precioOculto ? 1 : 0, i.cargadoEn, i.vendedor, i.vendedorNombre, i.estado, i.ciudad, i.texto],
       });
       const r = db.selectValue('SELECT last_insert_rowid()');
       db.exec({ sql: 'INSERT INTO otro_fts (rowid, texto) VALUES (?, ?)', bind: [r, i.texto] });

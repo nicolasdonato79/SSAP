@@ -69,10 +69,11 @@ export function precioEnTexto(p) {
   return Number(p).toFixed(2).replace('.', ',');
 }
 
-/** "$ 1.250,50" para mostrar. */
-export function mostrarPrecio(p) {
+/** "USD 1.250,50" para mostrar (como en la web). oculto: el vendedor no publica precios → "USD ***". */
+export function mostrarPrecio(p, oculto = false) {
+  if (oculto) return 'USD ***';
   if (p == null) return 'Precio a consultar';
-  return '$ ' + Number(p).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return 'USD ' + Number(p).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 export function mostrarCantidad(c) {

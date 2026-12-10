@@ -30,6 +30,12 @@ public class SolicitudService {
 
     @Transactional
     public Solicitud crear(Usuario comprador, long itemId, int cantidad) {
+        return crear(comprador, itemId, cantidad, java.util.UUID.randomUUID());
+    }
+
+    /** Con el uuid que le dio el equipo (pedido hecho sin conexión: se valida recién cuando llega). */
+    @Transactional
+    public Solicitud crear(Usuario comprador, long itemId, int cantidad, java.util.UUID uuid) {
         ItemStock item = items.findById(itemId)
                 .orElseThrow(() -> new SolicitudException("Ese producto ya no está publicado."));
         if (item.getVendedor().getId().equals(comprador.getId())) {
@@ -37,6 +43,9 @@ public class SolicitudService {
         }
         if (cantidad < 1 || cantidad > 9999) {
             throw new SolicitudException("Poné una cantidad válida.");
+        }
+        if (item.getCantidad() != null && item.getCantidad() == 0) {
+            throw new SolicitudException("El vendedor ya no tiene stock de ese repuesto.");
         }
         if (item.getCantidad() != null && cantidad > item.getCantidad()) {
             throw new SolicitudException("Podés pedir entre 1 y " + item.getCantidad() + ".");
@@ -46,7 +55,7 @@ public class SolicitudService {
                 EnumSet.of(EstadoSolicitud.PENDIENTE, EstadoSolicitud.OFERTADA, EstadoSolicitud.CONTRAOFERTA))) {
             throw new SolicitudException("Ya tenés un pedido abierto de este producto con este vendedor.");
         }
-        Solicitud s = solicitudes.save(new Solicitud(comprador, item, cantidad));
+        Solicitud s = solicitudes.save(new Solicitud(comprador, item, cantidad, uuid));
         notificador.nuevaSolicitud(s);
         return s;
     }

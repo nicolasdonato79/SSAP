@@ -22,6 +22,8 @@ public class PerfilService {
     private static final String PATRON_EMAIL = "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$";
     public static final int MIN_PASSWORD = 6;
 
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+
     private final UsuarioRepository usuarios;
     private final MarcaRepository marcas;
     private final com.stockautopartes.inventario.AsignadorMarca asignadorMarca;
@@ -29,7 +31,9 @@ public class PerfilService {
     private final CiudadRepository ciudades;
 
     public PerfilService(UsuarioRepository usuarios, MarcaRepository marcas, PasswordEncoder encoder,
-                         CiudadRepository ciudades, com.stockautopartes.inventario.AsignadorMarca asignadorMarca) {
+                         CiudadRepository ciudades, com.stockautopartes.inventario.AsignadorMarca asignadorMarca,
+                         org.springframework.jdbc.core.JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
         this.usuarios = usuarios;
         this.marcas = marcas;
         this.asignadorMarca = asignadorMarca;
@@ -135,6 +139,14 @@ public class PerfilService {
             asignadorMarca.recalcular(u.getId(), despues, false);
         }
         u.reemplazarHorarios(horarios);
+        if (u.isMostrarPrecios() != f.isMostrarPrecios()) {
+            u.setMostrarPrecios(f.isMostrarPrecios());
+            // Los equipos sin conexión tienen que volver a bajar sus repuestos y pedidos (con o sin precio)
+            jdbc.execute("SET LOCAL ssap.forzar_sync = 'on'");
+            jdbc.update("UPDATE item_stock SET cargado_en = cargado_en WHERE usuario_id = ?", u.getId());
+            jdbc.update("UPDATE solicitud SET estado = estado WHERE vendedor_id = ?", u.getId());
+            jdbc.execute("SET LOCAL ssap.forzar_sync = 'off'");
+        }
         return errores;
     }
 

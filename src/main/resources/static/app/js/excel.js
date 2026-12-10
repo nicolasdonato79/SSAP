@@ -43,7 +43,7 @@ function lista(texto, propio) {
 /**
  * @param archivo File del input
  * @param encabezados catalogos.encabezados
- * @return {filas, errores} o {errorFatal}
+ * @return {filas, errores, codigosConError} o {errorFatal}
  */
 export async function leerExcel(archivo, encabezados) {
   const nombre = archivo.name.toLowerCase();
@@ -62,6 +62,7 @@ export async function leerExcel(archivo, encabezados) {
   let vistas = 0;
   const filas = [];
   const errores = [];
+  const codigosConError = new Set(); // si ya estaban publicados, quedan como estaban
   for (let i = 0; i < datos.length; i++) {
     const celdas = (datos[i] ?? []).map(comoTexto);
     if (celdas.every(v => v == null)) continue;
@@ -91,6 +92,7 @@ export async function leerExcel(archivo, encabezados) {
     if (!esConsultar(cantTexto)) {
       cantidad = parsearCantidad(cantTexto);
       if (cantidad == null) {
+        codigosConError.add(normalizarCodigo(codigo));
         errores.push(`Fila ${filaExcel} (${codigo}): cantidad inválida${mostrar(cantTexto)}. Poné un número o "consultar".`);
         continue;
       }
@@ -100,6 +102,7 @@ export async function leerExcel(archivo, encabezados) {
     if (precioTexto != null && !esConsultar(precioTexto)) {
       const p = parsearNumero(precioTexto);
       if (p == null || p < 0) {
+        codigosConError.add(normalizarCodigo(codigo));
         errores.push(`Fila ${filaExcel} (${codigo}): precio inválido${mostrar(precioTexto)}. Poné un número, o dejalo vacío si es a consultar.`);
         continue;
       }
@@ -120,5 +123,5 @@ export async function leerExcel(archivo, encabezados) {
   if (!columnas) {
     return { errorFatal: 'No encontré la fila de títulos. Tiene que tener al menos las columnas de código y cantidad.' };
   }
-  return { filas, errores };
+  return { filas, errores, codigosConError };
 }

@@ -50,6 +50,7 @@ public class ModeloGlobal {
         model.addAttribute("estados", Estados.TODOS);
         model.addAttribute("registroAbierto", registroAbierto);
         model.addAttribute("versionApp", version);
+        model.addAttribute("yoMuestraPrecios", yo.map(Usuario::isMostrarPrecios).orElse(false));
     }
 
     @ExceptionHandler(UsuarioNoRegistradoException.class)

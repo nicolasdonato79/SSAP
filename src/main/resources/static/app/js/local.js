@@ -142,7 +142,7 @@ export async function borrarItem(item) {
  * Carga de Excel: reemplaza todo el stock. Compara por código + marca del repuesto igual que StockWriter, así
  * cada repuesto conserva su uuid acá y en el servidor. filas: las válidas de excel.js.
  */
-export async function reemplazarStock(nombreArchivo, filas) {
+export async function reemplazarStock(nombreArchivo, filas, codigosConError = new Set()) {
   const actuales = await db.filas('SELECT * FROM item ORDER BY orden, rowid');
   const clave = (norm, marca) => norm + '\u0000' + (marca ?? '').trim().toLowerCase();
   const porClave = new Map();
@@ -151,7 +151,8 @@ export async function reemplazarStock(nombreArchivo, filas) {
     porClave.set(k, [...(porClave.get(k) ?? []), i]);
   }
   const t = ahora();
-  const sentencias = [{ sql: 'DELETE FROM item' }];
+  // Los que no vienen en las filas buenas se borran, salvo los de las filas con error (quedan como estaban)
+  const sentencias = [];
   const filasOp = [];
   let orden = Date.now();
   for (const f of filas) {
@@ -160,7 +161,7 @@ export async function reemplazarStock(nombreArchivo, filas) {
     const uuid = previo?.uuid ?? uuid7();
     const marcaId = detectar(f.vehiculo, f.marca, f.descripcion, marcasDelVendedor);
     sentencias.push({
-      sql: `INSERT INTO item (uuid, version, codigo, codigo_norm, descripcion, marca_repuesto, vehiculo, marca_id,
+      sql: `INSERT OR REPLACE INTO item (uuid, version, codigo, codigo_norm, descripcion, marca_repuesto, vehiculo, marca_id,
             cantidad, precio, cargado_en, actualizado_en, pendiente, gen, orden) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1,?,?)`,
       bind: [uuid, previo?.version ?? null, f.codigo, norm, f.descripcion, f.marca, f.vehiculo, marcaId ?? null,
         f.cantidad, f.precio, t, t, previo?.gen ?? 0, orden++],
@@ -170,6 +171,11 @@ export async function reemplazarStock(nombreArchivo, filas) {
       cantidad: f.cantidadTexto, precio: f.precioTexto, reemplaza: f.reemplaza, equivalentes: f.equivalentes,
     });
   }
+  for (const quedan of porClave.values()) {
+    for (const i of quedan) {
+      if (!codigosConError.has(i.codigo_norm)) sentencias.unshift({ sql: 'DELETE FROM item WHERE uuid = ?', bind: [i.uuid] });
+    }
+  }
   // Los cambios sueltos sin enviar quedan reemplazados por la carga
   sentencias.push({ sql: "DELETE FROM outbox WHERE enviada = 0 AND tipo IN ('ITEM_GUARDAR', 'ITEM_BORRAR', 'STOCK_REEMPLAZAR')" });
   sentencias.push(insertarOp('STOCK_REEMPLAZAR', null, null, { nombreArchivo, filas: filasOp }));
@@ -178,6 +184,30 @@ export async function reemplazarStock(nombreArchivo, filas) {
 }
 
 // ---------- Pedidos ----------
+
+/**
+ * Pedido nuevo, también sin conexión. Queda en el equipo y se manda cuando hay conexión: recién ahí el servidor se
+ * fija si el vendedor todavía tiene el repuesto y la cantidad. r: fila del stock de otros (busqueda.js).
+ * Devuelve {error} o {opId, uuid}.
+ */
+export async function pedirRepuesto(r, cantidadTexto) {
+  const cantidad = Number(String(cantidadTexto).trim());
+  if (!Number.isInteger(cantidad) || cantidad < 1 || cantidad > 9999) return { error: 'Poné una cantidad válida.' };
+  if (r.cantidad != null && cantidad > r.cantidad) return { error: `Podés pedir entre 1 y ${r.cantidad}.` };
+  const uuid = uuid7();
+  const op = insertarOp('PEDIDO_CREAR', uuid, null, { itemUuid: r.uuid, cantidad });
+  await db.lote([
+    {
+      sql: `INSERT INTO pedido (uuid, version, rol, codigo, descripcion, cantidad, precio_usd, precio_oculto, estado,
+            creada_en, actualizada_en, contraparte, pendiente) VALUES (?,NULL,'COMPRADOR',?,?,?,?,?,'PENDIENTE',?,?,?,1)`,
+      bind: [uuid, r.codigo, r.descripcion, cantidad, r.precio, r.precio_oculto ? 1 : 0, ahora(), ahora(),
+        JSON.stringify({ nombre: r.vendedor_nombre, ciudad: r.ciudad, estado: r.estado })],
+    },
+    op,
+  ]);
+  alCambiar();
+  return { opId: op.bind[0], uuid };
+}
 
 /** Qué puede hacer cada uno en cada estado (como Solicitud.java). */
 export function accionesPosibles(p) {
@@ -208,6 +238,18 @@ function leerPrecio(texto) {
 /** Responder un pedido (también sin conexión). Devuelve un mensaje de error o null. */
 export async function accionPedido(p, tipo, precioTexto) {
   if (!accionesPosibles(p).includes(tipo)) return 'El pedido cambió mientras tanto.';
+  if (tipo === 'PEDIDO_CANCELAR' && p.version == null) {
+    // Pedido que todavía no salió del equipo: se borra acá y listo
+    const creacion = (await sinEnviar(p.uuid)).find(o => o.tipo === 'PEDIDO_CREAR');
+    if (creacion) {
+      await db.lote([
+        { sql: 'DELETE FROM outbox WHERE uuid = ? AND enviada = 0', bind: [p.uuid] },
+        { sql: 'DELETE FROM pedido WHERE uuid = ?', bind: [p.uuid] },
+      ]);
+      alCambiar();
+      return null;
+    }
+  }
   let precio = null;
   try {
     if (tipo === 'PEDIDO_OFERTAR' || tipo === 'PEDIDO_CONTRAOFERTAR') precio = leerPrecio(precioTexto);

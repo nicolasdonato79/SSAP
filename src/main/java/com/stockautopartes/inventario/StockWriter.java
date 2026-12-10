@@ -55,7 +55,9 @@ public class StockWriter {
     }
 
     /** Qué hizo la carga. {@code conservados}: no se tocaron porque tenían un cambio más nuevo que la carga. */
-    public record Resumen(int insertados, int actualizados, int borrados, int sinCambios, int conservados) {
+    /** {@code conservadosPorError}: no estaban en las filas buenas pero su fila tenía un error: quedaron como estaban. */
+    public record Resumen(int insertados, int actualizados, int borrados, int sinCambios, int conservados,
+                          int conservadosPorError) {
     }
 
     /** Carga desde la web: el Excel manda sobre todo lo que hay. */
@@ -71,15 +73,17 @@ public class StockWriter {
      */
     public Resumen reemplazarStock(long usuarioId, List<FilaStock> filas, Instant cargadoEn, Instant corte,
                                    Function<FilaStock, Integer> marcaDe) {
-        return reemplazarStock(usuarioId, filas, cargadoEn, corte, marcaDe, f -> null);
+        return reemplazarStock(usuarioId, filas, cargadoEn, corte, marcaDe, f -> null, java.util.Set.of());
     }
 
     /**
      * @param uuidDe uuid para las filas nuevas (lo manda la app sin conexión, que ya las creó con ese uuid);
      *               null o uno que ya existe = se genera otro
+     * @param conservar códigos (normalizados) de filas del Excel con error: esos repuestos no se borran
      */
     public Resumen reemplazarStock(long usuarioId, List<FilaStock> filas, Instant cargadoEn, Instant corte,
-                                   Function<FilaStock, Integer> marcaDe, Function<FilaStock, UUID> uuidDe) {
+                                   Function<FilaStock, Integer> marcaDe, Function<FilaStock, UUID> uuidDe,
+                                   java.util.Set<String> conservar) {
         Timestamp ts = Timestamp.from(cargadoEn);
 
         // Lo que hay hoy, agrupado por clave (puede haber códigos repetidos: se emparejan en orden)
@@ -125,9 +129,12 @@ public class StockWriter {
 
         // Lo que no vino en el Excel se borra (salvo que tenga un cambio más nuevo que la carga)
         List<Object[]> borrar = new ArrayList<>();
-        for (Deque<Existente> quedan : actuales.values()) {
-            for (Existente e : quedan) {
+        int conservadosPorError = 0;
+        for (Map.Entry<String, Deque<Existente>> quedan : actuales.entrySet()) {
+            boolean filaConError = conservar.contains(quedan.getKey().substring(0, quedan.getKey().indexOf('\u0000')));
+            for (Existente e : quedan.getValue()) {
                 if (e.actualizadoEn.isAfter(corte)) conservados++;
+                else if (filaConError) conservadosPorError++;
                 else borrar.add(new Object[]{e.id});
             }
         }
@@ -139,7 +146,7 @@ public class StockWriter {
         if (!borrar.isEmpty()) jdbc.batchUpdate("DELETE FROM item_stock WHERE id = ?", borrar);
         if (!updates.isEmpty()) batch(UPDATE, updates);
         if (!inserts.isEmpty()) batch(INSERT, inserts);
-        return new Resumen(inserts.size(), updates.size(), borrar.size(), sinCambios, conservados);
+        return new Resumen(inserts.size(), updates.size(), borrar.size(), sinCambios, conservados, conservadosPorError);
     }
 
     /** El uuid propuesto se usa solo si no está repetido ni existe ya (ni borrado); si no, uno nuevo. */

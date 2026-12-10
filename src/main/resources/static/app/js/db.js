@@ -22,6 +22,12 @@ function llamar(accion, ...args) {
 
 export const db = {
   abrir: () => llamar('abrir'),
+  /** Suelta la base en el acto (para que la pueda abrir otra ventana o la página que se recarga). */
+  cerrar() {
+    worker.terminate();
+    for (const p of esperando.values()) p.reject(new Error('BASE_CERRADA'));
+    esperando.clear();
+  },
   filas: (sql, bind) => llamar('filas', sql, bind),
   async fila(sql, bind) {
     return (await llamar('filas', sql, bind))[0] ?? null;

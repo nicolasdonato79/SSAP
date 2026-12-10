@@ -16,13 +16,17 @@
     <th:block th:if="${imp.estado.name() == 'TERMINADA'}">
         <p class="msg" th:classappend="${imp.filasError == 0} ? 'msg-ok' : 'msg-aviso'">
             <span th:text="${imp.nombreArchivo}"></span>:
-            <span th:text="${imp.filasOk}"></span> productos publicados<th:block th:if="${imp.filasError > 0}">,
-            <span th:text="${imp.filasError}"></span> filas con errores para revisar</th:block>.
+            <span th:text="${imp.filasOk}"></span> productos publicados<th:block th:if="${imp.filasError > 0}">.
+            <b th:text="${imp.filasError == 1} ? '1 fila no se cargó' : ${imp.filasError + ' filas no se cargaron'}"></b>
+            (si el repuesto ya estaba publicado, quedó como estaba). Estas son y por qué</th:block>.
         </p>
         <pre th:if="${imp.errores != null and !imp.errores.isEmpty()}" th:text="${imp.errores}"></pre>
     </th:block>
 
-    <p th:if="${imp.estado.name() == 'FALLIDA'}" class="msg msg-error" th:text="${imp.errores}"></p>
+    <th:block th:if="${imp.estado.name() == 'FALLIDA'}">
+        <p class="msg msg-error" th:text="${imp.motivo}"></p>
+        <pre th:if="${imp.detalleError != null}" th:text="${imp.detalleError}"></pre>
+    </th:block>
 </div>
 
 <p th:fragment="error" class="msg msg-error" th:text="${error}"></p>

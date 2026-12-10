@@ -57,9 +57,13 @@
                     </p>
                 </div>
                 <div class="precio-col">
-                    <div class="precio" th:if="${item.precioUsd != null}"><small>USD</small><span
+                    <!-- El vendedor puede ocultar sus precios: los demás ven USD *** -->
+                    <th:block th:with="oculto=${!item.vendedor.mostrarPrecios and item.vendedor.id != usuarioId}">
+                    <div class="precio precio-oculto" th:if="${oculto}" title="El vendedor no publica sus precios: consultalo con un pedido"><small>USD</small><span>***</span></div>
+                    <div class="precio" th:if="${!oculto and item.precioUsd != null}"><small>USD</small><span
                             th:text="${#numbers.formatDecimal(item.precioUsd, 1, 'POINT', 2, 'COMMA')}"></span></div>
-                    <div class="precio precio-consultar" th:if="${item.precioUsd == null}">Precio a consultar</div>
+                    <div class="precio precio-consultar" th:if="${!oculto and item.precioUsd == null}">Precio a consultar</div>
+                    </th:block>
                     <div class="disponibles" th:text="${item.cantidad == null ? 'Disponibilidad a consultar'
                             : (item.cantidad == 1 ? '1 disponible' : item.cantidad + ' disponibles')}"></div>
 

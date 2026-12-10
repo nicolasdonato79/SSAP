@@ -48,11 +48,14 @@ public class SyncCatalogoService {
                                     List<ItemOtroDto> items, List<UUID> borrados, List<RelacionDto> relaciones) {
     }
 
-    /** Un ítem de otro vendedor. cantidad 0 = ya no tiene (no mostrarlo); null = a consultar. */
+    /**
+     * Un ítem de otro vendedor. cantidad 0 = ya no tiene (no mostrarlo); null = a consultar.
+     * precioOculto: el vendedor no publica precios ("USD ***"); en ese caso el precio no viaja.
+     */
     public record ItemOtroDto(UUID uuid, long version, String codigo, String descripcion, String marcaRepuesto,
                               String vehiculo, Integer marcaId, Integer cantidad, BigDecimal precioUsd,
-                              Instant cargadoEn, String vendedor, String vendedorNombre, String estado,
-                              String ciudad) {
+                              boolean precioOculto, Instant cargadoEn, String vendedor, String vendedorNombre,
+                              String estado, String ciudad) {
     }
 
     /** Códigos ya normalizados. REEMPLAZO: quien busca A puede usar B. EQUIVALENTE: los dos sentidos. */
@@ -138,7 +141,7 @@ public class SyncCatalogoService {
                 SELECT i.uuid, i.sync_xid::text AS x, i.version, i.codigo_original, i.descripcion, i.marca_repuesto,
                        i.vehiculo, i.marca_id, i.cantidad, i.precio_usd, i.cargado_en,
                        substr(md5(:secreto || ':' || :yo || ':' || u.id), 1, 12) AS alias,
-                       u.nombre, u.estado, u.ciudad
+                       u.nombre, u.estado, u.ciudad, u.mostrar_precios
                 FROM item_stock i JOIN usuario u ON u.id = i.usuario_id
                 WHERE i.sync_xid >= CAST(:desde AS xid8) AND i.sync_xid < CAST(:hasta AS xid8)
                   AND i.usuario_id <> :yo
@@ -149,10 +152,11 @@ public class SyncCatalogoService {
                 LIMIT :limite
                 """, p, (rs, i) -> {
             Timestamp cargado = rs.getTimestamp("cargado_en");
+            boolean oculto = !rs.getBoolean("mostrar_precios");
             ItemOtroDto dto = new ItemOtroDto(rs.getObject("uuid", UUID.class), rs.getLong("version"),
                     rs.getString("codigo_original"), rs.getString("descripcion"), rs.getString("marca_repuesto"),
                     rs.getString("vehiculo"), (Integer) rs.getObject("marca_id"), (Integer) rs.getObject("cantidad"),
-                    rs.getBigDecimal("precio_usd"), cargado == null ? null : cargado.toInstant(),
+                    oculto ? null : rs.getBigDecimal("precio_usd"), oculto, cargado == null ? null : cargado.toInstant(),
                     rs.getString("alias"), privacidad.ocultar(rs.getString("nombre")),
                     rs.getString("estado"), rs.getString("ciudad"));
             return new Object[]{dto, rs.getString("x")};

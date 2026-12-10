@@ -1,6 +1,6 @@
 // Service worker de la app: guarda los archivos de la app para que abra sin conexión.
 // IMPORTANTE: al cambiar cualquier archivo de /app, subir VERSION (así los equipos bajan la versión nueva).
-const VERSION = 'ssap-app-1';
+const VERSION = 'ssap-app-7';
 const ARCHIVOS = [
   './', 'index.html', 'app.css', 'manifest.webmanifest',
   'js/main.js', 'js/db.js', 'js/db-worker.js', 'js/api.js', 'js/sync.js', 'js/local.js', 'js/excel.js',

@@ -4,7 +4,7 @@
   "description": "Tu stock de autopartes y tus pedidos, también sin conexión.",
   "lang": "es",
   "id": "/app/",
-  "start_url": "/app/#/stock",
+  "start_url": "/app/#/buscar",
   "scope": "/app/",
   "display": "standalone",
   "background_color": "#F4F6F9",

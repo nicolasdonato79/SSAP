@@ -12,14 +12,16 @@ import java.util.Optional;
  * ITEM_BORRAR        baja de un repuesto
  * STOCK_REEMPLAZAR   carga de Excel. datos: nombreArchivo, filas [{codigo, descripcion, marca, vehiculo, cantidad,
  *                    precio, reemplaza, equivalentes}] como texto, tal cual se leyeron
+ * PEDIDO_CREAR       pedido nuevo (uuid = el del pedido, lo genera el equipo). datos: itemUuid, cantidad.
+ *                    Se valida cuando llega: si el vendedor ya no lo tiene o tiene menos, se rechaza
  * PEDIDO_*           respuesta a un pedido. OFERTAR y CONTRAOFERTAR llevan datos.precio
  * </pre>
- * Los pedidos nuevos no se pueden hacer sin conexión (hay que ver el stock actual del vendedor).
  */
 public enum TipoOperacion {
     ITEM_GUARDAR,
     ITEM_BORRAR,
     STOCK_REEMPLAZAR,
+    PEDIDO_CREAR,
     PEDIDO_OFERTAR(EstadoSolicitud.OFERTADA),
     PEDIDO_SIN_STOCK(EstadoSolicitud.RECHAZADA),
     PEDIDO_ACEPTAR_CONTRAOFERTA(EstadoSolicitud.ACEPTADA),
